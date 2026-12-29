@@ -1,72 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import type { ChatResponse, ConversationState } from "./conversation";
-import { processUserMessage } from "./ai-service.server";
+import { processChatTurn } from "./chat-turn.server";
+import { conversationStateSchema, processMessageInputSchema } from "./conversation-validation";
 import { saveConversationSession, getConversationSession } from "./chat.server";
 import { generateId } from "./utils";
-import {
-  applyChatResponse,
-  STAGE_ORDER,
-  extractedProfileSchema,
-  extractedSpouseSchema,
-  extractedChildSchema,
-} from "./conversation";
-import { contactInfoSchema } from "./user-registration";
-import { ageFromBirthDate, MIN_CHILD_AGE, toRegistrationInput } from "./registration-interview";
-
-// Zod schema for conversation state validation
-const conversationStateSchema = z.object({
-  sessionId: z.string(),
-  language: z.enum(["he", "en"]),
-  currentStage: z.enum(STAGE_ORDER),
-  completedStages: z.array(z.enum(STAGE_ORDER)),
-  pendingQuestions: z.array(z.string()),
-  profile: extractedProfileSchema,
-  contactInfo: contactInfoSchema.default({}),
-  spouse: extractedSpouseSchema.optional(),
-  children: z.array(extractedChildSchema).transform((children) =>
-    children.filter((child) => {
-      const age = child.dateOfBirth ? ageFromBirthDate(child.dateOfBirth) : child.age;
-      return age !== undefined && age >= MIN_CHILD_AGE;
-    }),
-  ),
-  networkingPreferences: z.record(z.unknown()),
-  clubId: z.string().optional(),
-  customClub: z.string().optional(),
-  joinYear: z.string().optional(),
-  rotaryJoinDate: z.string().optional(),
-  hasSpouse: z.boolean().optional(),
-  hasChildren: z.boolean().optional(),
-  hasEligibleChildren: z.boolean().optional(),
-  skippedFields: z.array(z.string()).default([]),
-  consent: z.record(z.boolean()),
-  status: z.enum(["in_progress", "review", "completed", "abandoned"]),
-  createdAt: z.number(),
-  updatedAt: z.number(),
-  lastMessageAt: z.number(),
-});
-
-const chatMessageSchema = z.object({
-  id: z.string(),
-  role: z.enum(["user", "assistant", "system"]),
-  content: z.string(),
-  timestamp: z.number(),
-  quickReplies: z
-    .array(
-      z.object({
-        id: z.string(),
-        label: z.string(),
-        value: z.string(),
-      }),
-    )
-    .optional(),
-});
-
-const processMessageInputSchema = z.object({
-  message: z.string().min(1).max(5000),
-  state: conversationStateSchema,
-  conversationHistory: z.array(chatMessageSchema).max(400).optional(),
-});
+import { toRegistrationInput } from "./registration-interview";
 
 /**
  * Server function to process a chat message
@@ -85,21 +24,7 @@ export const processMessage = createServerFn({
     const { message, state, conversationHistory } = data;
 
     try {
-      // Process the message using AI service (with conversation history for context)
-      const response = await processUserMessage(
-        message,
-        state as ConversationState,
-        conversationHistory as import("./conversation").ChatMessage[] | undefined,
-      );
-
-      // Save updated session state to database
-      const updatedState = applyChatResponse(state as ConversationState, response);
-      const messages = [...(conversationHistory ?? []), ...response.messages];
-      saveConversationSession(updatedState, messages).catch((err) =>
-        console.error("Failed to save session:", err),
-      );
-
-      return response;
+      return await processChatTurn(message, state as ConversationState, conversationHistory);
     } catch (error) {
       console.error("Error processing message:", error);
 

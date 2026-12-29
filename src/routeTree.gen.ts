@@ -23,6 +23,7 @@ import { Route as ProfileIdRouteImport } from './routes/profile.$id'
 import { Route as ApiAuthSendOtpRouteImport } from './routes/api/auth/send-otp'
 import { Route as ApiAuthVerifyOtpRouteImport } from './routes/api/auth/verify-otp'
 import { Route as ApiAuthVerifyPasswordRouteImport } from './routes/api/auth/verify-password'
+import { Route as ApiChatMessageRouteImport } from './routes/api/chat/message'
 import { Route as ApiMembersIndexRouteImport } from './routes/api/members/index'
 import { Route as ApiMembersIdRouteImport } from './routes/api/members/$id'
 import { Route as ApiMembersNewRouteImport } from './routes/api/members/new'
@@ -98,6 +99,11 @@ const ApiAuthVerifyPasswordRoute = ApiAuthVerifyPasswordRouteImport.update({
   path: '/api/auth/verify-password',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiChatMessageRoute = ApiChatMessageRouteImport.update({
+  id: '/api/chat/message',
+  path: '/api/chat/message',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMembersIndexRoute = ApiMembersIndexRouteImport.update({
   id: '/api/members/',
   path: '/api/members/',
@@ -134,6 +140,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/send-otp': typeof ApiAuthSendOtpRoute
   '/api/auth/verify-otp': typeof ApiAuthVerifyOtpRoute
   '/api/auth/verify-password': typeof ApiAuthVerifyPasswordRoute
+  '/api/chat/message': typeof ApiChatMessageRoute
   '/api/members/$id': typeof ApiMembersIdRouteWithChildren
   '/api/members/new': typeof ApiMembersNewRoute
   '/api/members/': typeof ApiMembersIndexRoute
@@ -154,6 +161,7 @@ export interface FileRoutesByTo {
   '/api/auth/send-otp': typeof ApiAuthSendOtpRoute
   '/api/auth/verify-otp': typeof ApiAuthVerifyOtpRoute
   '/api/auth/verify-password': typeof ApiAuthVerifyPasswordRoute
+  '/api/chat/message': typeof ApiChatMessageRoute
   '/api/members/$id': typeof ApiMembersIdRouteWithChildren
   '/api/members/new': typeof ApiMembersNewRoute
   '/api/members': typeof ApiMembersIndexRoute
@@ -175,6 +183,7 @@ export interface FileRoutesById {
   '/api/auth/send-otp': typeof ApiAuthSendOtpRoute
   '/api/auth/verify-otp': typeof ApiAuthVerifyOtpRoute
   '/api/auth/verify-password': typeof ApiAuthVerifyPasswordRoute
+  '/api/chat/message': typeof ApiChatMessageRoute
   '/api/members/$id': typeof ApiMembersIdRouteWithChildren
   '/api/members/new': typeof ApiMembersNewRoute
   '/api/members/': typeof ApiMembersIndexRoute
@@ -197,6 +206,7 @@ export interface FileRouteTypes {
     | '/api/auth/send-otp'
     | '/api/auth/verify-otp'
     | '/api/auth/verify-password'
+    | '/api/chat/message'
     | '/api/members/$id'
     | '/api/members/new'
     | '/api/members/'
@@ -217,6 +227,7 @@ export interface FileRouteTypes {
     | '/api/auth/send-otp'
     | '/api/auth/verify-otp'
     | '/api/auth/verify-password'
+    | '/api/chat/message'
     | '/api/members/$id'
     | '/api/members/new'
     | '/api/members'
@@ -237,6 +248,7 @@ export interface FileRouteTypes {
     | '/api/auth/send-otp'
     | '/api/auth/verify-otp'
     | '/api/auth/verify-password'
+    | '/api/chat/message'
     | '/api/members/$id'
     | '/api/members/new'
     | '/api/members/'
@@ -258,6 +270,7 @@ export interface RootRouteChildren {
   ApiAuthSendOtpRoute: typeof ApiAuthSendOtpRoute
   ApiAuthVerifyOtpRoute: typeof ApiAuthVerifyOtpRoute
   ApiAuthVerifyPasswordRoute: typeof ApiAuthVerifyPasswordRoute
+  ApiChatMessageRoute: typeof ApiChatMessageRoute
   ApiMembersIdRoute: typeof ApiMembersIdRouteWithChildren
   ApiMembersNewRoute: typeof ApiMembersNewRoute
   ApiMembersIndexRoute: typeof ApiMembersIndexRoute
@@ -363,6 +376,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthVerifyPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/chat/message': {
+      id: '/api/chat/message'
+      path: '/api/chat/message'
+      fullPath: '/api/chat/message'
+      preLoaderRoute: typeof ApiChatMessageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/members/': {
       id: '/api/members/'
       path: '/api/members'
@@ -421,6 +441,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSendOtpRoute: ApiAuthSendOtpRoute,
   ApiAuthVerifyOtpRoute: ApiAuthVerifyOtpRoute,
   ApiAuthVerifyPasswordRoute: ApiAuthVerifyPasswordRoute,
+  ApiChatMessageRoute: ApiChatMessageRoute,
   ApiMembersIdRoute: ApiMembersIdRouteWithChildren,
   ApiMembersNewRoute: ApiMembersNewRoute,
   ApiMembersIndexRoute: ApiMembersIndexRoute,

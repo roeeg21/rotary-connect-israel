@@ -8,6 +8,7 @@ import {
   militaryServiceSchema,
 } from "./conversation";
 import { registrationSchema } from "./user-registration";
+import { hasFact } from "./conversation-memory";
 
 export const MIN_CHILD_AGE = 28;
 
@@ -70,12 +71,13 @@ export function ageFromBirthDate(value: string, today = new Date()): number | un
   // Normalize the date string - extract year, month, day
   let birthYear: number;
   let birthMonth: number = 1; // Default to January
-  let birthDay: number = 1;   // Default to 1st
+  let birthDay: number = 1; // Default to 1st
 
   // Full date: YYYY-MM-DD
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     const birth = new Date(`${value}T00:00:00Z`);
-    if (Number.isNaN(birth.getTime()) || birth.toISOString().slice(0, 10) !== value) return undefined;
+    if (Number.isNaN(birth.getTime()) || birth.toISOString().slice(0, 10) !== value)
+      return undefined;
     birthYear = birth.getUTCFullYear();
     birthMonth = birth.getUTCMonth() + 1;
     birthDay = birth.getUTCDate();
@@ -128,6 +130,11 @@ export function normalizeBirthDate(value: string): string | undefined {
   // Already in correct format
   if (/^\d{4}(-\d{2}(-\d{2})?)?$/.test(trimmed)) {
     return trimmed;
+  }
+
+  const separated = trimmed.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
+  if (separated) {
+    return `${separated[3]}-${separated[2]!.padStart(2, "0")}-${separated[1]!.padStart(2, "0")}`;
   }
 
   // Extract 4-digit year from text like "born in 1980", "1980", "שנת 1980"
@@ -190,6 +197,15 @@ const canonicalInterviewAliases: Record<string, string> = {
   "spouse.role": "spouse.jobTitle",
   "spouse.currentRole": "spouse.jobTitle",
   "spouse.current_role": "spouse.jobTitle",
+  "contactInfo.phone": "profile.phone",
+  email: "profile.email",
+  phone: "profile.phone",
+  age: "profile.age",
+  firstName: "profile.firstName",
+  lastName: "profile.lastName",
+  company: "profile.workplace",
+  employer: "profile.workplace",
+  club: "customClub",
 };
 
 export function canonicalizeInterviewPath(path: string): string {
@@ -264,7 +280,7 @@ function normalizeUpdates(updates: InterviewUpdate[]): InterviewUpdate[] {
   const normalized: InterviewUpdate[] = [];
   for (const { path, value } of updates) {
     // Format 2: Check for JSON-like embedded quotes pattern: 'path": "value'
-    const jsonPattern = /^([a-zA-Z][a-zA-Z0-9._\[\]]*)":\s*"(.*)$/;
+    const jsonPattern = /^([a-zA-Z][a-zA-Z0-9._[\]]*)":\s*"(.*)$/;
     const pathJsonMatch = path.match(jsonPattern);
     const valueJsonMatch = value.match(jsonPattern);
 
@@ -281,9 +297,13 @@ function normalizeUpdates(updates: InterviewUpdate[]): InterviewUpdate[] {
     const pathColonIdx = path.indexOf(":");
     const valueColonIdx = value.indexOf(":");
 
-    if (pathColonIdx > 0 && valueColonIdx > 0 &&
-        path.includes(".") && value.includes(".") &&
-        !path.includes('"')) {
+    if (
+      pathColonIdx > 0 &&
+      valueColonIdx > 0 &&
+      path.includes(".") &&
+      value.includes(".") &&
+      !path.includes('"')
+    ) {
       // Both path and value contain "path:value" format - extract them
       const path1 = path.slice(0, pathColonIdx);
       const value1 = path.slice(pathColonIdx + 1);
@@ -308,17 +328,40 @@ export function applyInterviewUpdates(
   const next = structuredClone(state);
   // Normalize malformed updates before processing
   const normalizedUpdates = normalizeUpdates(updates);
+  // An explicit correction must not be overwritten by an older, more precise value.
+  if (
+    normalizedUpdates.some((item) => canonicalizeInterviewPath(item.path) === "profile.age") &&
+    !normalizedUpdates.some(
+      (item) => canonicalizeInterviewPath(item.path) === "profile.dateOfBirth",
+    )
+  ) {
+    delete next.profile.dateOfBirth;
+  }
+  const joinYearCorrection = [...normalizedUpdates]
+    .reverse()
+    .find((item) => item.path === "joinYear");
+  if (
+    joinYearCorrection &&
+    next.rotaryJoinDate &&
+    normalizeYear(joinYearCorrection.value) !== next.rotaryJoinDate.slice(0, 4) &&
+    !normalizedUpdates.some((item) => item.path === "rotaryJoinDate")
+  ) {
+    delete next.rotaryJoinDate;
+  }
   for (const { path, value } of normalizedUpdates) {
     const normalizedPath = canonicalizeInterviewPath(path);
     const parts = normalizedPath.split(".");
-    if (parts.some((segment) => ["__proto__", "prototype", "constructor"].includes(segment))) continue;
+    if (parts.some((segment) => ["__proto__", "prototype", "constructor"].includes(segment)))
+      continue;
     const root = parts[0],
       field = parts.at(-1)!;
     if (field === "__proto__" || field === "prototype" || field === "constructor") continue;
     let parsed: unknown = value.trim();
     if (booleanFields.has(field)) {
-      if (value !== "true" && value !== "false") continue;
-      parsed = value === "true";
+      const answer = value.trim().toLowerCase();
+      if (/^(true|yes|כן|1)$/.test(answer)) parsed = true;
+      else if (/^(false|no|לא|0)$/.test(answer)) parsed = false;
+      else continue;
     } else if (field === "age") {
       // Extract age from various formats: "45", "45 years", "בן 45", "age 45", "I'm 45", etc.
       const ageMatch = value.match(/\b(\d{1,3})\b/);
@@ -330,7 +373,10 @@ export function applyInterviewUpdates(
       try {
         parsed = JSON.parse(value);
       } catch {
-        continue;
+        parsed = value
+          .split(/[,;\n、]+/)
+          .map((item) => item.trim())
+          .filter(Boolean);
       }
     } else if (field === "dateOfBirth") {
       // Normalize birth date/year: accepts YYYY-MM-DD, YYYY-MM, YYYY, or text with year
@@ -460,7 +506,10 @@ export function applyInterviewUpdates(
   return next;
 }
 
-export function getInterviewQuestions(state: ConversationState): InterviewQuestion[] {
+export function getInterviewQuestions(
+  state: ConversationState,
+  includeDeferred = false,
+): InterviewQuestion[] {
   const questions: InterviewQuestion[] = [];
   const skipped = new Set(state.skippedFields ?? []);
   function add(
@@ -471,6 +520,9 @@ export function getInterviewQuestions(state: ConversationState): InterviewQuesti
     stage: RegistrationStage,
     required = false,
   ) {
+    if (hasFact(state, canonicalizeInterviewPath(key))) return;
+    if (!includeDeferred && state.memory?.deferredFields.includes(canonicalizeInterviewPath(key)))
+      return;
     if (isQuestionKeyKnown(state, key)) return;
     if (
       known !== undefined &&
@@ -479,7 +531,7 @@ export function getInterviewQuestions(state: ConversationState): InterviewQuesti
       (!Array.isArray(known) || known.length > 0)
     )
       return;
-    if (!required && skipped.has(key)) return;
+    if (!required && (skipped.has(key) || skipped.has(canonicalizeInterviewPath(key)))) return;
     questions.push({ key, he, en, stage, required });
   }
   const p = state.profile;
@@ -704,7 +756,8 @@ export function getInterviewQuestions(state: ConversationState): InterviewQuesti
   const militaryServed = p.military?.served ?? p.militaryService;
   add(
     "profile.military.framework",
-    p.military?.framework ?? (p.militaryService !== undefined ? (p.militaryService ? "idf" : "none") : undefined),
+    p.military?.framework ??
+      (p.militaryService !== undefined ? (p.militaryService ? "idf" : "none") : undefined),
     "באיזו מסגרת שירתת? (צה״ל, משטרה, שירות לאומי, או לא שירתתי)",
     "In which framework did you serve? (IDF, Police, National Service, or did not serve)",
     "military",
@@ -807,13 +860,13 @@ export function getInterviewQuestions(state: ConversationState): InterviewQuesti
 export function skipInterviewQuestions(state: ConversationState, requested: string[]) {
   const optional = getInterviewQuestions(state)
     .filter((question) => !question.required)
-    .map((question) => question.key);
+    .map((question) => canonicalizeInterviewPath(question.key));
   const next = {
     ...state,
     skippedFields: [
       ...new Set([
         ...(state.skippedFields ?? []),
-        ...requested.filter((key) => optional.includes(key)),
+        ...requested.map(canonicalizeInterviewPath).filter((key) => optional.includes(key)),
       ]),
     ],
   };
@@ -871,7 +924,12 @@ export function generateProfileSummary(state: ConversationState): string {
   // Military service (support both legacy and new)
   const military = state.profile.military;
   const dischargeRank = military?.dischargeRank ?? state.profile.militaryDischargeRank;
-  if (military?.framework || military?.dischargeRank || state.profile.militaryDischargeRank || state.profile.militaryService !== undefined) {
+  if (
+    military?.framework ||
+    military?.dischargeRank ||
+    state.profile.militaryDischargeRank ||
+    state.profile.militaryService !== undefined
+  ) {
     if (military?.framework) {
       const frameworkLabels: Record<string, [string, string]> = {
         idf: ["צה״ל", "IDF"],
@@ -880,11 +938,15 @@ export function generateProfileSummary(state: ConversationState): string {
         national_service: ["שירות לאומי", "National Service"],
         none: ["לא שירת/ה", "Did not serve"],
       };
-      add(label("מסגרת שירות", "Service framework"), label(...(frameworkLabels[military.framework] || ["", ""])));
+      add(
+        label("מסגרת שירות", "Service framework"),
+        label(...(frameworkLabels[military.framework] || ["", ""])),
+      );
       if (military.unit) add(label("יחידה", "Unit"), military.unit);
       if (military.role) add(label("תפקיד בשירות", "Service role"), military.role);
       if (dischargeRank) add(label("דרגת שחרור", "Discharge rank"), dischargeRank);
-      if (military.commandExperience) add(label("ניסיון פיקודי", "Command experience"), military.commandExperience);
+      if (military.commandExperience)
+        add(label("ניסיון פיקודי", "Command experience"), military.commandExperience);
     } else {
       add(label("שירות צבאי", "Military service"), state.profile.militaryService);
       if (dischargeRank) add(label("דרגת שחרור", "Discharge rank"), dischargeRank);
@@ -972,7 +1034,7 @@ export function generateProfileSummary(state: ConversationState): string {
 }
 
 export function toRegistrationInput(state: ConversationState) {
-  const missing = getInterviewQuestions(state).filter((question) => question.required);
+  const missing = getInterviewQuestions(state, true).filter((question) => question.required);
   if (missing.length) throw new Error("Required registration details are missing");
 
   const militaryDischargeRank =
@@ -989,7 +1051,9 @@ export function toRegistrationInput(state: ConversationState) {
       )
       .join("; ") ||
     "";
-  const jobs = (person: ConversationState["profile"] | NonNullable<ConversationState["spouse"]>) => {
+  const jobs = (
+    person: ConversationState["profile"] | NonNullable<ConversationState["spouse"]>,
+  ) => {
     // Create a job entry if we have workplace OR profession/jobTitle
     const hasJobInfo = person.workplace || person.jobTitle || person.profession;
     if (!hasJobInfo) return [];

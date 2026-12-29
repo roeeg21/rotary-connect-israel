@@ -1,7 +1,5 @@
 import type { ChatMessage, ChatResponse, ConversationState } from "./conversation";
-import { createMessage } from "./conversation";
-import { isOpenAIConfigured } from "./openai-client.server";
-import { isGeminiConfigured } from "./gemini-client.server";
+import { rememberUserMessage } from "./conversation-memory";
 
 /** AI extracts profile changes and asks adaptive follow-ups in one request. */
 export async function processUserMessage(
@@ -18,6 +16,9 @@ export async function processUserMessage(
       error instanceof Error ? error.message : "Unknown error",
     );
     const { createLocalFallbackResponse } = await import("./ai-registration-interviewer.server");
-    return createLocalFallbackResponse(message, state);
+    return createLocalFallbackResponse(
+      message,
+      rememberUserMessage(state, conversationHistory, message),
+    );
   }
 }

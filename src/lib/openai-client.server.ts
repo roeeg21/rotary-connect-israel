@@ -6,6 +6,7 @@
 
 import OpenAI from "openai";
 import { z } from "zod/v4";
+import { CONVERSATION_QUALITY_RULES, withConversationQualityRules } from "./conversation-quality";
 
 // Environment configuration
 const OPENAI_API_KEY = process.env["OPENAI_API_KEY"];
@@ -76,7 +77,7 @@ function isRetryableError(error: unknown): boolean {
 async function withRetry<T>(
   fn: () => Promise<T>,
   maxRetries: number = MAX_RETRIES,
-  delayMs: number = RETRY_DELAY_MS
+  delayMs: number = RETRY_DELAY_MS,
 ): Promise<T> {
   let lastError: unknown;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -86,7 +87,9 @@ async function withRetry<T>(
       lastError = error;
       if (attempt < maxRetries && isRetryableError(error)) {
         const backoffDelay = delayMs * Math.pow(2, attempt);
-        console.warn(`OpenAI API error (attempt ${attempt + 1}/${maxRetries + 1}), retrying in ${backoffDelay}ms...`);
+        console.warn(
+          `OpenAI API error (attempt ${attempt + 1}/${maxRetries + 1}), retrying in ${backoffDelay}ms...`,
+        );
         await sleep(backoffDelay);
       } else {
         throw error;
@@ -119,7 +122,7 @@ export interface OpenAIOptions {
  */
 export async function sendMessage(
   messages: ConversationMessage[],
-  options: OpenAIOptions = {}
+  options: OpenAIOptions = {},
 ): Promise<string> {
   return withRetry(async () => {
     const client = getClient();
@@ -164,7 +167,7 @@ type AnyZodSchema = z.ZodType<any, any, any>;
 export async function sendMessageWithSchema<T extends AnyZodSchema>(
   messages: ConversationMessage[],
   schema: T,
-  options: OpenAIOptions = {}
+  options: OpenAIOptions = {},
 ): Promise<z.infer<T>> {
   return withRetry(async () => {
     const client = getClient();
@@ -183,9 +186,12 @@ CRITICAL RULES:
 3. Follow the exact types specified in the schema
 `;
 
-    const systemPrompt = options.systemPrompt
+    const combinedPrompt = options.systemPrompt
       ? `${options.systemPrompt}\n\n${jsonInstruction}`
       : jsonInstruction;
+    const systemPrompt = options.systemPrompt?.includes(CONVERSATION_QUALITY_RULES)
+      ? withConversationQualityRules(combinedPrompt)
+      : combinedPrompt;
 
     // Build messages array
     const apiMessages: OpenAI.Chat.ChatCompletionMessageParam[] = [
@@ -221,7 +227,10 @@ CRITICAL RULES:
       throw new Error(`Invalid JSON from OpenAI: ${jsonError}`);
     }
 
-    console.log("[OpenAI] Parsed response - updates:", JSON.stringify((parsed as Record<string, unknown>).updates || [], null, 2));
+    console.log(
+      "[OpenAI] Parsed response - updates:",
+      JSON.stringify((parsed as Record<string, unknown>).updates || [], null, 2),
+    );
 
     try {
       return schema.parse(parsed);
@@ -255,7 +264,12 @@ function zodToJsonSchema(schema: any): Record<string, unknown> {
         properties[key] = zodToJsonSchema(value);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const valueDef = (value as any)._def || (value as any)._zod?.def;
-        if (valueDef && valueDef.typeName !== "ZodOptional" && valueDef.typeName !== "ZodDefault") {
+        if (
+          valueDef &&
+          !["ZodOptional", "ZodDefault", "optional", "default"].includes(
+            valueDef.typeName ?? valueDef.type,
+          )
+        ) {
           required.push(key);
         }
       }
@@ -265,7 +279,7 @@ function zodToJsonSchema(schema: any): Record<string, unknown> {
   }
 
   if (typeName === "ZodArray" || typeName === "array") {
-    return { type: "array", items: zodToJsonSchema(def.type || def.element) };
+    return { type: "array", items: zodToJsonSchema(def.element ?? def.type) };
   }
 
   if (typeName === "ZodString" || typeName === "string") {
@@ -281,7 +295,7 @@ function zodToJsonSchema(schema: any): Record<string, unknown> {
   }
 
   if (typeName === "ZodEnum" || typeName === "enum") {
-    return { type: "string", enum: def.values };
+    return { type: "string", enum: def.values ?? Object.values(def.entries ?? {}) };
   }
 
   if (typeName === "ZodOptional" || typeName === "optional") {
@@ -306,17 +320,13 @@ function zodToJsonSchema(schema: any): Record<string, unknown> {
 export async function interpretSearchQuery<T extends AnyZodSchema>(
   query: string,
   schema: T,
-  systemPrompt: string
+  systemPrompt: string,
 ): Promise<z.infer<T>> {
-  return sendMessageWithSchema(
-    [{ role: "user", content: query }],
-    schema,
-    {
-      systemPrompt,
-      maxTokens: 1024,
-      temperature: 0.2,
-    }
-  );
+  return sendMessageWithSchema([{ role: "user", content: query }], schema, {
+    systemPrompt,
+    maxTokens: 1024,
+    temperature: 0.2,
+  });
 }
 
 /**
@@ -325,7 +335,7 @@ export async function interpretSearchQuery<T extends AnyZodSchema>(
  */
 export async function sendRegistrationMessage(
   conversationHistory: ConversationMessage[],
-  systemPrompt: string
+  systemPrompt: string,
 ): Promise<string> {
   return sendMessage(conversationHistory, {
     systemPrompt,
@@ -340,7 +350,7 @@ export async function sendRegistrationMessage(
 export async function extractRegistrationData<T extends AnyZodSchema>(
   conversationHistory: ConversationMessage[],
   schema: T,
-  systemPrompt: string
+  systemPrompt: string,
 ): Promise<z.infer<T>> {
   return sendMessageWithSchema(conversationHistory, schema, {
     systemPrompt,

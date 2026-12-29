@@ -131,9 +131,9 @@ test("history keeps previous replies and includes the latest user message once",
   const result = buildInterviewHistory("60", history);
   assert.deepEqual(
     result.map((message) => message.content),
-    ["My name is Dana", "Your age?", "60"],
+    ["Welcome", "My name is Dana", "Your age?", "60"],
   );
-  assert.equal(buildInterviewHistory("60", [...history, createMessage("user", "60")]).length, 3);
+  assert.equal(buildInterviewHistory("60", [...history, createMessage("user", "60")]).length, 4);
 });
 
 test("education corrections merge into the correct qualification without erasing other degrees", () => {
@@ -351,13 +351,18 @@ test("fallback extraction keeps the bot working even when AI is unavailable", as
   delete process.env.GEMINI_API_KEY;
   try {
     const state = coreState();
-    const response = await processUserMessage("אני מנחם כהן, בן 45, מהנדס במגטק טכנולוגיות", state, []);
+    const response = await processUserMessage(
+      "אני מנחם כהן, בן 45, מהנדס במגטק טכנולוגיות",
+      state,
+      [],
+    );
     assert.doesNotMatch(response.messages[0].content, /הראיון החכם אינו זמין/);
     assert.equal(applyChatResponse(state, response).profile.firstName, "מנחם");
     assert.equal(applyChatResponse(state, response).profile.workplace, "מגטק טכנולוגיות");
     assert.equal(applyChatResponse(state, response).profile.age, 45);
   } finally {
-    if (previousKeys.anthropic !== undefined) process.env.ANTHROPIC_API_KEY = previousKeys.anthropic;
+    if (previousKeys.anthropic !== undefined)
+      process.env.ANTHROPIC_API_KEY = previousKeys.anthropic;
     if (previousKeys.openai !== undefined) process.env.OPENAI_API_KEY = previousKeys.openai;
     if (previousKeys.gemini !== undefined) process.env.GEMINI_API_KEY = previousKeys.gemini;
   }
@@ -378,7 +383,11 @@ test("canonical aliases for employer, role and discharge rank are stored and do 
   assert.equal(state.profile.military?.dischargeRank, "Major");
   assert(!getInterviewQuestions(state).some((question) => question.key === "profile.workplace"));
   assert(!getInterviewQuestions(state).some((question) => question.key === "profile.jobTitle"));
-  assert(!getInterviewQuestions(state).some((question) => question.key === "profile.military.dischargeRank"));
+  assert(
+    !getInterviewQuestions(state).some(
+      (question) => question.key === "profile.military.dischargeRank",
+    ),
+  );
 });
 
 test("the actual SDK request carries conversation context and parses a mocked API reply", async () => {

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { generateId } from "./utils";
+import { emptyConversationMemory, type ConversationMemory } from "./conversation-memory";
 
 // Message types for the chat interface
 export type MessageRole = "user" | "assistant" | "system";
@@ -69,6 +70,7 @@ export interface ConversationState {
   currentStage: RegistrationStage;
   completedStages: RegistrationStage[];
   pendingQuestions: string[];
+  memory?: ConversationMemory;
 
   // Extracted data
   profile: ExtractedProfile;
@@ -134,46 +136,58 @@ export function applyChatResponse(
 ): ConversationState {
   const nextStage = response.nextStage ?? state.currentStage;
   const responseState = response.state || {};
+  const baseState =
+    responseState.sessionId === state.sessionId ? (responseState as ConversationState) : state;
 
   // Deep merge nested objects to prevent data loss
-  const mergedProfile = {
-    ...state.profile,
-    ...(responseState.profile || {}),
-    // Deep merge educationHistory if both exist
-    educationHistory: responseState.profile?.educationHistory
-      ? mergeArrayByIndex(state.profile?.educationHistory || [], responseState.profile.educationHistory)
-      : state.profile?.educationHistory,
-    // Deep merge military if both exist
-    military: responseState.profile?.military
-      ? { ...state.profile?.military, ...responseState.profile.military }
-      : state.profile?.military,
-  };
+  const mergedProfile =
+    responseState.sessionId === state.sessionId && responseState.profile
+      ? responseState.profile
+      : {
+          ...state.profile,
+          ...(responseState.profile || {}),
+          // Deep merge educationHistory if both exist
+          educationHistory: responseState.profile?.educationHistory
+            ? mergeArrayByIndex(
+                state.profile?.educationHistory || [],
+                responseState.profile.educationHistory,
+              )
+            : state.profile?.educationHistory,
+          // Deep merge military if both exist
+          military: responseState.profile?.military
+            ? { ...state.profile?.military, ...responseState.profile.military }
+            : state.profile?.military,
+        };
 
-  const mergedSpouse = responseState.spouse !== undefined
-    ? {
-        ...state.spouse,
-        ...responseState.spouse,
-        educationHistory: responseState.spouse?.educationHistory
-          ? mergeArrayByIndex(state.spouse?.educationHistory || [], responseState.spouse.educationHistory)
-          : state.spouse?.educationHistory,
-      }
-    : state.spouse;
+  const mergedSpouse =
+    responseState.spouse !== undefined
+      ? {
+          ...state.spouse,
+          ...responseState.spouse,
+          educationHistory: responseState.spouse?.educationHistory
+            ? mergeArrayByIndex(
+                state.spouse?.educationHistory || [],
+                responseState.spouse.educationHistory,
+              )
+            : state.spouse?.educationHistory,
+        }
+      : state.spouse;
 
-  const mergedChildren = responseState.children !== undefined
-    ? mergeArrayByIndex(state.children || [], responseState.children)
-    : state.children;
+  const mergedChildren =
+    responseState.children !== undefined ? responseState.children : state.children;
 
-  const mergedRotaryPositions = responseState.rotaryPositions !== undefined
-    ? mergeArrayByIndex(state.rotaryPositions || [], responseState.rotaryPositions)
-    : state.rotaryPositions;
+  const mergedRotaryPositions =
+    responseState.rotaryPositions !== undefined
+      ? mergeArrayByIndex(state.rotaryPositions || [], responseState.rotaryPositions)
+      : state.rotaryPositions;
 
-  return {
-    ...state,
+  const result: ConversationState = {
+    ...baseState,
     ...responseState,
     profile: mergedProfile,
-    spouse: mergedSpouse,
+    ...(mergedSpouse ? { spouse: mergedSpouse } : {}),
     children: mergedChildren,
-    rotaryPositions: mergedRotaryPositions,
+    ...(mergedRotaryPositions ? { rotaryPositions: mergedRotaryPositions } : {}),
     currentStage: nextStage,
     completedStages:
       nextStage !== state.currentStage
@@ -182,6 +196,8 @@ export function applyChatResponse(
     updatedAt: Date.now(),
     lastMessageAt: Date.now(),
   };
+  if (result.hasSpouse === false) delete result.spouse;
+  return result;
 }
 
 // Helper to merge arrays by index (for educationHistory, children, etc.)
@@ -198,7 +214,9 @@ function mergeArrayByIndex<T extends object>(existing: T[], updates: T[]): T[] {
 // Zod schema for validation
 export const educationRecordSchema = z.object({
   degree: z.string().optional(),
-  level: z.enum(["high_school", "associate", "bachelor", "master", "doctorate", "professional", "other"]).optional(),
+  level: z
+    .enum(["high_school", "associate", "bachelor", "master", "doctorate", "professional", "other"])
+    .optional(),
   fieldOfStudy: z.string().optional(),
   institution: z.string().optional(),
   graduationYear: z.string().optional(),
@@ -228,12 +246,15 @@ export const extractedProfileSchema = z.object({
   firstName: z.string().optional(),
   lastName: z.string().optional(),
   // More lenient email validation - accept any string, validate format later
-  email: z.string().optional().transform(val => {
-    if (!val) return val;
-    // Basic cleanup and validation
-    const cleaned = val.trim().toLowerCase();
-    return cleaned.includes("@") ? cleaned : undefined;
-  }),
+  email: z
+    .string()
+    .optional()
+    .transform((val) => {
+      if (!val) return val;
+      // Basic cleanup and validation
+      const cleaned = val.trim().toLowerCase();
+      return cleaned.includes("@") ? cleaned : undefined;
+    }),
   phone: z.string().optional(),
   city: z.string().optional(),
   country: z.string().optional(),
@@ -249,13 +270,28 @@ export const extractedProfileSchema = z.object({
   skills: z.array(z.string()).optional(),
   expertise: z.array(z.string()).optional(),
   interests: z.array(z.string()).optional(),
-  interestCategories: z.array(z.enum([
-    "business", "technology", "health", "education", "arts", "sports",
-    "environment", "community", "finance", "legal", "real_estate", "other"
-  ])).optional(),
+  interestCategories: z
+    .array(
+      z.enum([
+        "business",
+        "technology",
+        "health",
+        "education",
+        "arts",
+        "sports",
+        "environment",
+        "community",
+        "finance",
+        "legal",
+        "real_estate",
+        "other",
+      ]),
+    )
+    .optional(),
   goals: z.string().optional(),
   // Accept both number and string for age, coerce to number
-  age: z.union([z.number(), z.string().transform(s => parseInt(s, 10))])
+  age: z
+    .union([z.number(), z.string().transform((s) => parseInt(s, 10))])
     .pipe(z.number().int().min(18).max(130))
     .optional(),
   dateOfBirth: z.string().optional(),
@@ -278,7 +314,8 @@ export const extractedSpouseSchema = z.object({
   firstName: z.string().optional(),
   lastName: z.string().optional(),
   // Accept both number and string for age, coerce to number
-  age: z.union([z.number(), z.string().transform(s => parseInt(s, 10))])
+  age: z
+    .union([z.number(), z.string().transform((s) => parseInt(s, 10))])
     .pipe(z.number().int().min(18).max(130))
     .optional(),
   gender: z.string().optional(),
@@ -322,6 +359,7 @@ export function createInitialState(
     currentStage: "welcome",
     completedStages: [],
     pendingQuestions: [],
+    memory: emptyConversationMemory(),
     profile: {},
     contactInfo: {},
     children: [],

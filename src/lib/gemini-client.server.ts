@@ -6,6 +6,7 @@
 
 import { GoogleGenerativeAI, type GenerativeModel } from "@google/generative-ai";
 import { z } from "zod/v4";
+import { CONVERSATION_QUALITY_RULES, withConversationQualityRules } from "./conversation-quality";
 
 // Environment configuration
 const GEMINI_API_KEY = process.env["GEMINI_API_KEY"];
@@ -73,7 +74,7 @@ function isRetryableError(error: unknown): boolean {
 async function withRetry<T>(
   fn: () => Promise<T>,
   maxRetries: number = MAX_RETRIES,
-  delayMs: number = RETRY_DELAY_MS
+  delayMs: number = RETRY_DELAY_MS,
 ): Promise<T> {
   let lastError: unknown;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -83,7 +84,9 @@ async function withRetry<T>(
       lastError = error;
       if (attempt < maxRetries && isRetryableError(error)) {
         const backoffDelay = delayMs * Math.pow(2, attempt); // Exponential backoff
-        console.warn(`Gemini API error (attempt ${attempt + 1}/${maxRetries + 1}), retrying in ${backoffDelay}ms...`);
+        console.warn(
+          `Gemini API error (attempt ${attempt + 1}/${maxRetries + 1}), retrying in ${backoffDelay}ms...`,
+        );
         await sleep(backoffDelay);
       } else {
         throw error;
@@ -134,7 +137,7 @@ function getModel(options: GeminiOptions = {}): GenerativeModel {
  */
 export async function sendMessage(
   messages: ConversationMessage[],
-  options: GeminiOptions = {}
+  options: GeminiOptions = {},
 ): Promise<string> {
   return withRetry(async () => {
     const model = getModel(options);
@@ -144,6 +147,10 @@ export async function sendMessage(
       role: m.role === "assistant" ? ("model" as const) : ("user" as const),
       parts: [{ text: m.content }],
     }));
+
+    if (history[0]?.role === "model") {
+      history.unshift({ role: "user", parts: [{ text: "Begin the conversation." }] });
+    }
 
     const lastMessage = messages[messages.length - 1];
 
@@ -164,7 +171,7 @@ type AnyZodSchema = z.ZodType<any, any, any>;
 export async function sendMessageWithSchema<T extends AnyZodSchema>(
   messages: ConversationMessage[],
   schema: T,
-  options: GeminiOptions = {}
+  options: GeminiOptions = {},
 ): Promise<z.infer<T>> {
   return withRetry(async () => {
     const jsonSchema = zodToJsonSchema(schema);
@@ -184,15 +191,22 @@ CRITICAL RULES FOR THE "updates" FIELD:
 6. Preserve all characters in names - Hebrew names must be complete (e.g., "שרה" not "רה")
 `;
 
-    const systemPrompt = options.systemPrompt
+    const combinedPrompt = options.systemPrompt
       ? `${options.systemPrompt}\n\n${jsonInstruction}`
       : jsonInstruction;
+    const systemPrompt = options.systemPrompt?.includes(CONVERSATION_QUALITY_RULES)
+      ? withConversationQualityRules(combinedPrompt)
+      : combinedPrompt;
 
     // Convert messages to Gemini format
     const history = messages.slice(0, -1).map((m) => ({
       role: m.role === "assistant" ? ("model" as const) : ("user" as const),
       parts: [{ text: m.content }],
     }));
+
+    if (history[0]?.role === "model") {
+      history.unshift({ role: "user", parts: [{ text: "Begin the conversation." }] });
+    }
 
     const lastMessage = messages[messages.length - 1];
 
@@ -204,7 +218,11 @@ CRITICAL RULES FOR THE "updates" FIELD:
         maxOutputTokens: options.maxTokens || 2048,
         temperature: options.temperature ?? 0.3,
         responseMimeType: "application/json",
-        responseSchema: jsonSchema as Parameters<typeof client.getGenerativeModel>[0]["generationConfig"] extends { responseSchema?: infer R } ? R : never,
+        responseSchema: jsonSchema as Parameters<
+          typeof client.getGenerativeModel
+        >[0]["generationConfig"] extends { responseSchema?: infer R }
+          ? R
+          : never,
       },
     };
     const modelWithJson = client.getGenerativeModel(modelConfig);
@@ -224,15 +242,27 @@ CRITICAL RULES FOR THE "updates" FIELD:
 
     try {
       // Fix Gemini's tendency to return malformed updates
-      const fixed = fixStringifiedObjects(parsed);
+      const fixed = fixRegistrationPatches(parsed);
       return schema.parse(fixed);
     } catch (validationError) {
       // Log both the original and fixed versions for debugging
       console.error("Failed to parse Gemini response:", JSON.stringify(parsed, null, 2));
-      console.error("After fix attempt:", JSON.stringify(fixStringifiedObjects(parsed), null, 2));
-      throw new Error(`Failed to parse Gemini response as JSON: ${JSON.stringify(validationError)}`);
+      console.error("After fix attempt:", JSON.stringify(fixRegistrationPatches(parsed), null, 2));
+      throw new Error(
+        `Failed to parse Gemini response as JSON: ${JSON.stringify(validationError)}`,
+      );
     }
   });
+}
+
+/** Repair patch arrays without changing questionFields/skippedFields or audit spans. */
+function fixRegistrationPatches(value: unknown): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const result = { ...value } as Record<string, unknown>;
+  for (const key of ["updates", "facts"]) {
+    if (Array.isArray(result[key])) result[key] = fixStringifiedObjects(result[key]);
+  }
+  return result;
 }
 
 /**
@@ -241,8 +271,24 @@ CRITICAL RULES FOR THE "updates" FIELD:
 function isKnownPath(str: string): boolean {
   // Must use end anchor ($) to avoid partial matches like "david.levy@gmail.com"
   const isPathPattern = /^[a-zA-Z][a-zA-Z0-9]*(\.[a-zA-Z][a-zA-Z0-9]*|\[\d+\])+$/;
-  const knownPrefixes = ["profile.", "spouse.", "children.", "spouse.educationHistory.", "profile.educationHistory.", "rotaryPositions."];
-  const knownRoots = ["customClub", "clubId", "joinYear", "hasSpouse", "hasChildren", "hasEligibleChildren", "rotaryJoinDate", "rotaryPositions"];
+  const knownPrefixes = [
+    "profile.",
+    "spouse.",
+    "children.",
+    "spouse.educationHistory.",
+    "profile.educationHistory.",
+    "rotaryPositions.",
+  ];
+  const knownRoots = [
+    "customClub",
+    "clubId",
+    "joinYear",
+    "hasSpouse",
+    "hasChildren",
+    "hasEligibleChildren",
+    "rotaryJoinDate",
+    "rotaryPositions",
+  ];
 
   return (
     isPathPattern.test(str) ||
@@ -311,7 +357,7 @@ function tryParsePathValue(item: string): { path: string; value: string } | null
 
   // Case 3: Colon-separated format like "profile.firstName:David"
   // Be careful not to match URLs (://), timestamps (HH:MM), or object notation
-  const colonMatch = trimmed.match(/^([a-zA-Z][a-zA-Z0-9._\[\]]*):(?!\/\/)(.+)$/);
+  const colonMatch = trimmed.match(/^([a-zA-Z][a-zA-Z0-9._[\]]*):(?!\/\/)(.+)$/);
   if (colonMatch) {
     const path = colonMatch[1];
     const value = colonMatch[2];
@@ -354,9 +400,19 @@ function fixStringifiedObjects(obj: any): any {
           const path = obj[i] as string;
           if (!isKnownPath(path)) {
             // Allow if it starts with a known prefix even without full match
-            const startsWithKnown = ["profile", "spouse", "children", "customClub", "clubId", "joinYear", "hasSpouse", "hasChildren", "hasEligibleChildren", "rotaryJoinDate", "rotaryPositions"].some(
-              (p) => path === p || path.startsWith(p + ".")
-            );
+            const startsWithKnown = [
+              "profile",
+              "spouse",
+              "children",
+              "customClub",
+              "clubId",
+              "joinYear",
+              "hasSpouse",
+              "hasChildren",
+              "hasEligibleChildren",
+              "rotaryJoinDate",
+              "rotaryPositions",
+            ].some((p) => path === p || path.startsWith(p + "."));
             if (!startsWithKnown) isAlternating = false;
           }
         }
@@ -433,7 +489,12 @@ function zodToJsonSchema(schema: any): Record<string, unknown> {
         properties[key] = zodToJsonSchema(value);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const valueDef = (value as any)._def || (value as any)._zod?.def;
-        if (valueDef && valueDef.typeName !== "ZodOptional" && valueDef.typeName !== "ZodDefault") {
+        if (
+          valueDef &&
+          !["ZodOptional", "ZodDefault", "optional", "default"].includes(
+            valueDef.typeName ?? valueDef.type,
+          )
+        ) {
           required.push(key);
         }
       }
@@ -443,7 +504,7 @@ function zodToJsonSchema(schema: any): Record<string, unknown> {
   }
 
   if (typeName === "ZodArray" || typeName === "array") {
-    return { type: "array", items: zodToJsonSchema(def.type || def.element) };
+    return { type: "array", items: zodToJsonSchema(def.element ?? def.type) };
   }
 
   if (typeName === "ZodString" || typeName === "string") {
@@ -459,7 +520,7 @@ function zodToJsonSchema(schema: any): Record<string, unknown> {
   }
 
   if (typeName === "ZodEnum" || typeName === "enum") {
-    return { type: "string", enum: def.values };
+    return { type: "string", enum: def.values ?? Object.values(def.entries ?? {}) };
   }
 
   if (typeName === "ZodOptional" || typeName === "optional") {
@@ -484,18 +545,14 @@ function zodToJsonSchema(schema: any): Record<string, unknown> {
 export async function interpretSearchQuery<T extends AnyZodSchema>(
   query: string,
   schema: T,
-  systemPrompt: string
+  systemPrompt: string,
 ): Promise<z.infer<T>> {
-  return sendMessageWithSchema(
-    [{ role: "user", content: query }],
-    schema,
-    {
-      model: GEMINI_SEARCH_MODEL,
-      systemPrompt,
-      maxTokens: 1024,
-      temperature: 0.2, // Very low temperature for consistent interpretation
-    }
-  );
+  return sendMessageWithSchema([{ role: "user", content: query }], schema, {
+    model: GEMINI_SEARCH_MODEL,
+    systemPrompt,
+    maxTokens: 1024,
+    temperature: 0.2, // Very low temperature for consistent interpretation
+  });
 }
 
 /**
@@ -504,7 +561,7 @@ export async function interpretSearchQuery<T extends AnyZodSchema>(
  */
 export async function sendRegistrationMessage(
   conversationHistory: ConversationMessage[],
-  systemPrompt: string
+  systemPrompt: string,
 ): Promise<string> {
   return sendMessage(conversationHistory, {
     model: GEMINI_MODEL,
@@ -520,7 +577,7 @@ export async function sendRegistrationMessage(
 export async function extractRegistrationData<T extends AnyZodSchema>(
   conversationHistory: ConversationMessage[],
   schema: T,
-  systemPrompt: string
+  systemPrompt: string,
 ): Promise<z.infer<T>> {
   return sendMessageWithSchema(conversationHistory, schema, {
     model: GEMINI_MODEL,

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type {
   ChatMessage,
   ChatResponse,
@@ -131,16 +131,18 @@ export function useConversation(options: UseConversationOptions) {
 
   // Ref to track if we've initialized from storage
   const initialized = useRef(false);
+  const [storageReady, setStorageReady] = useState(false);
   const inFlight = useRef(false);
   const requestVersion = useRef(0);
 
-  // Load session from storage on mount
+  // Restore durable storage, including sessions from the old tab-only store.
   useEffect(() => {
     if (initialized.current) return;
     initialized.current = true;
 
     try {
-      const saved = sessionStorage.getItem(SESSION_STORAGE_KEY);
+      const saved =
+        localStorage.getItem(SESSION_STORAGE_KEY) ?? sessionStorage.getItem(SESSION_STORAGE_KEY);
       if (saved) {
         const { state: savedState, messages: savedMessages } = JSON.parse(saved);
         if (savedState && savedState.status !== "completed") {
@@ -159,6 +161,8 @@ export function useConversation(options: UseConversationOptions) {
       }
     } catch (e) {
       console.error("Failed to restore session:", e);
+    } finally {
+      setStorageReady(true);
     }
 
     // If no saved session, add welcome message
@@ -171,19 +175,22 @@ export function useConversation(options: UseConversationOptions) {
     });
   }, [language]);
 
-  // Save to session storage on state changes
+  // Persist facts and transcript across reloads and browser restarts.
   useEffect(() => {
+    if (!storageReady) return;
     if (state.status === "completed") {
+      localStorage.removeItem(SESSION_STORAGE_KEY);
       sessionStorage.removeItem(SESSION_STORAGE_KEY);
       return;
     }
 
     try {
-      sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ state, messages }));
+      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ state, messages }));
+      sessionStorage.removeItem(SESSION_STORAGE_KEY);
     } catch (e) {
       console.error("Failed to save session:", e);
     }
-  }, [state, messages]);
+  }, [state, messages, storageReady]);
 
   // Send message handler
   const sendMessage = useCallback(
@@ -283,6 +290,7 @@ export function useConversation(options: UseConversationOptions) {
 
   // Reset conversation
   const reset = useCallback(() => {
+    localStorage.removeItem(SESSION_STORAGE_KEY);
     sessionStorage.removeItem(SESSION_STORAGE_KEY);
     requestVersion.current++;
     inFlight.current = false;
