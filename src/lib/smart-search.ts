@@ -84,6 +84,16 @@ const ROTARY_POSITION_SYNONYMS: Record<string, string[]> = {
   director: ["דירקטור", "director", "board member", "חבר הנהלה"],
 };
 
+// Whole-word match. Hebrew one-letter prefixes (ב, ל, ה, ו, ש, מ, כ) and English plurals are allowed,
+// so "בחיפה" matches "חיפה" but "international" does not match "rn".
+function containsWord(text: string, term: string): boolean {
+  const escaped = term.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const prefix = /^[א-ת]/.test(term) ? "[בלהושמכ]?" : "";
+  return new RegExp(`(?:^|[^\\p{L}\\p{N}])${prefix}${escaped}s?(?![\\p{L}\\p{N}])`, "u").test(
+    text.toLowerCase(),
+  );
+}
+
 // Expand query with synonyms
 function expandQueryWithSynonyms(query: string): string[] {
   const terms = query.toLowerCase().split(/\s+/);
@@ -102,7 +112,7 @@ function expandQueryWithSynonyms(query: string): string[] {
       for (const [key, synonyms] of Object.entries(synonymMap)) {
         if (
           term === key ||
-          synonyms.some((s) => s.toLowerCase().includes(term) || term.includes(s.toLowerCase()))
+          synonyms.some((s) => containsWord(query, s))
         ) {
           expanded.add(key);
           synonyms.forEach((s) => expanded.add(s.toLowerCase()));
@@ -166,7 +176,7 @@ export function parseNaturalLanguageQuery(query: string): ParsedQuery {
 
   // Detect workplace filters
   const workplaceMatch = lowerQuery.match(
-    /\b(?:at|working at|works at|employed at|עובד ב|עובדת ב)\s*([a-zA-Zא-ת\s&.]+?)(?:\s*$|\s+(?:in|who|that))/i
+    /\b(?:at|working at|works at|employed at|עובד ב|עובדת ב)\s+([a-zA-Zא-ת\s&.]+?)(?:\s*$|\s+(?:in|who|that))/i
   );
   if (workplaceMatch) {
     filters.workplace = workplaceMatch[1].trim();
@@ -194,18 +204,18 @@ export function parseNaturalLanguageQuery(query: string): ParsedQuery {
   searchTerms = [...new Set([...searchTerms, ...expandQueryWithSynonyms(searchTerms.join(" "))])];
 
   // Detect profession in query for strict filtering
+  // The longest matching term wins, so "רופא שיניים" is a dentist rather than a doctor.
   let detectedProfession: string | undefined;
+  let longestMatch = 0;
   for (const [profession, synonyms] of Object.entries(PROFESSION_SYNONYMS)) {
-    const allTerms = [profession, ...synonyms];
-    for (const term of allTerms) {
-      if (lowerQuery.includes(term.toLowerCase())) {
+    for (const term of [profession, ...synonyms]) {
+      if (term.length > longestMatch && containsWord(lowerQuery, term)) {
         detectedProfession = profession;
-        filters.profession = profession;
-        break;
+        longestMatch = term.length;
       }
     }
-    if (detectedProfession) break;
   }
+  if (detectedProfession) filters.profession = detectedProfession;
 
   return { searchTerms, filters, detectedProfession };
 }
@@ -265,6 +275,11 @@ function buildSearchDocuments(): SearchDocument[] {
       locationHe: m.city.he,
       bio: m.about.en,
       bioHe: m.about.he,
+      expertise: [m.specialty, ...m.expertise, ...m.helpWith]
+        .flatMap((e) => [e.he, e.en])
+        .join(" · "),
+      rotaryClub: `${m.clubName.he} · ${m.clubName.en}`,
+      ...(m.rotaryRole && { rotaryPositions: `${m.rotaryRole.he} · ${m.rotaryRole.en}` }),
       _member: m,
     });
   }
@@ -333,7 +348,7 @@ function getFuseInstance(): Fuse<SearchDocument> {
         { name: "education", weight: 0.08 },
         { name: "educationInstitution", weight: 0.08 },
       ],
-      threshold: 0.35, // Stricter fuzzy match threshold (lower = stricter)
+      threshold: 0.25, // Applied per search term (lower = stricter)
       distance: 100,
       minMatchCharLength: 2,
       includeScore: true,
@@ -344,6 +359,57 @@ function getFuseInstance(): Fuse<SearchDocument> {
     });
   }
   return fuseInstance;
+}
+
+const SEARCH_STOP_WORDS = new Set([
+  "the", "a", "an", "is", "are", "who", "whose", "that", "of", "in", "at", "for", "and", "find", "me",
+  "את", "של", "עם", "מי", "או", "שהוא", "שהיא",
+]);
+
+function documentText(doc: SearchDocument): string {
+  return Object.entries(doc)
+    .filter(([key, value]) => !key.startsWith("_") && key !== "id" && typeof value === "string")
+    .map(([, value]) => value)
+    .join(" · ");
+}
+
+// Match each term on its own and add up the scores. (Searching for all terms as one long
+// string finds nothing, because no single field contains the whole string.)
+function rankDocuments(query: string): { item: SearchDocument; score: number }[] {
+  const fuse = getFuseInstance();
+  const phrase = query.trim().toLowerCase();
+  const words = [
+    ...new Set(phrase.split(/[\s,.:;?!־]+/).filter((w) => w.length > 1 && !SEARCH_STOP_WORDS.has(w))),
+  ];
+  const synonyms = expandQueryWithSynonyms(phrase).filter((t) => !words.includes(t));
+
+  const matches = (term: string): Map<SearchDocument, number> => {
+    // Fuzzy matching is meaningless for very short terms ("AI" would match "Haifa").
+    if (term.length <= 3) {
+      return new Map(
+        searchDocuments.filter((d) => containsWord(documentText(d), term)).map((d) => [d, 0.8]),
+      );
+    }
+    return new Map(fuse.search(term).map((r) => [r.item, 1 - (r.score ?? 0)]));
+  };
+
+  const totals = new Map<SearchDocument, number>();
+  const add = (found: Map<SearchDocument, number>, weight: number) =>
+    found.forEach((score, doc) => totals.set(doc, (totals.get(doc) ?? 0) + score * weight));
+
+  if (words.length > 1) add(matches(phrase), 2);
+  words.forEach((word) => add(matches(word), 1));
+
+  // Synonyms count once per document, however many of them match.
+  const bestSynonym = new Map<SearchDocument, number>();
+  for (const synonym of synonyms) {
+    matches(synonym).forEach((score, doc) =>
+      bestSynonym.set(doc, Math.max(score, bestSynonym.get(doc) ?? 0)),
+    );
+  }
+  add(bestSynonym, 0.5);
+
+  return [...totals].map(([item, score]) => ({ item, score })).sort((a, b) => b.score - a.score);
 }
 
 // Typo correction using Levenshtein distance
@@ -380,13 +446,16 @@ function findClosestProfession(term: string): string | null {
     Object.values(PROFESSION_SYNONYMS).flat()
   );
 
+  // Words that are already part of a known profession ("עורך", "דין") are not typos.
+  if (allProfessions.some((p) => containsWord(p, term))) return null;
+
+  const maxDistance = term.length <= 4 ? 1 : 2;
   let closest: string | null = null;
   let minDistance = Infinity;
 
   for (const profession of allProfessions) {
     const distance = levenshteinDistance(term.toLowerCase(), profession.toLowerCase());
-    if (distance < minDistance && distance <= 2) {
-      // Allow up to 2 character differences
+    if (distance < minDistance && distance <= maxDistance) {
       minDistance = distance;
       closest = profession;
     }
@@ -430,7 +499,7 @@ export function smartSearch(
       })
       .filter((doc) => {
         if (locationFilter) {
-          const loc = (doc.location || doc.locationHe || "").toLowerCase();
+          const loc = `${doc.location ?? ""} ${doc.locationHe ?? ""}`.toLowerCase();
           return loc.includes(locationFilter.toLowerCase());
         }
         return true;
@@ -442,22 +511,14 @@ export function smartSearch(
   // Parse the natural language query
   const parsed = parseNaturalLanguageQuery(query);
 
-  // Get Fuse instance
-  const fuse = getFuseInstance();
-
-  // Build search queries with expanded terms
-  const expandedTerms = expandQueryWithSynonyms(query);
-  const searchQuery = expandedTerms.join(" ");
-
-  // Perform fuzzy search
-  const fuseResults = fuse.search(searchQuery);
+  const ranked = rankDocuments(query);
 
   // Convert to SearchResult and apply filters
   const results: SearchResult[] = [];
 
-  for (const result of fuseResults) {
+  for (const result of ranked) {
     const doc = result.item;
-    let score = 1 - (result.score || 0); // Convert Fuse score (lower = better) to our score (higher = better)
+    let score = result.score;
 
     // Apply relationship filter
     const effectiveRelFilter = relationshipFilter !== "all" ? relationshipFilter : parsed.filters.relationship;
@@ -471,7 +532,7 @@ export function smartSearch(
     // Apply location filter
     const effectiveLocFilter = locationFilter || parsed.filters.location;
     if (effectiveLocFilter) {
-      const loc = (doc.location || doc.locationHe || "").toLowerCase();
+      const loc = `${doc.location ?? ""} ${doc.locationHe ?? ""}`.toLowerCase();
       if (!loc.includes(effectiveLocFilter.toLowerCase())) continue;
     }
 
@@ -489,9 +550,7 @@ export function smartSearch(
         docProfession.includes(term) ||
         docProfessionHe.includes(term) ||
         docJobTitle.includes(term) ||
-        docJobTitleHe.includes(term) ||
-        term.includes(docProfession) ||
-        term.includes(docProfessionHe)
+        docJobTitleHe.includes(term)
       );
 
       if (!matchesProfession) continue;

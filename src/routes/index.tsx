@@ -269,7 +269,7 @@ function Home() {
               <h2 className="mb-4 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 {t("recentlyViewed")}
               </h2>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {viewed.map((m) => m && <MemberCard key={m.id} member={m} compact />)}
               </div>
             </section>
@@ -282,7 +282,7 @@ function Home() {
               {t("newToNetwork")}
             </h2>
             {suggested.length > 0 ? (
-              <div className="grid gap-4">
+              <div className="grid grid-cols-1 gap-4">
                 {suggested.map((m) => (
                   <MemberCard key={m.id} member={m} />
                 ))}
