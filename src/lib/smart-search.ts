@@ -166,13 +166,14 @@ export function parseNaturalLanguageQuery(query: string): ParsedQuery {
     filters.relationship = "member";
   }
 
-  // Detect location filters
-  const locationMatch = lowerQuery.match(
-    /\b(?:in|at|from|ב)\s*(tel aviv|haifa|jerusalem|herzliya|ramat gan|netanya|תל אביב|חיפה|ירושלים|הרצליה|רמת גן|נתניה)\b/i
+  // Detect location filters: "in Haifa" or "בחיפה", for any city that appears in the data
+  const cities = [...members.map((m) => m.city), ...familyMembers.flatMap((f) => f.location ?? [])];
+  const city = cities.find(
+    (c) =>
+      ["in", "at", "from"].some((p) => containsWord(lowerQuery, `${p} ${c.en}`)) ||
+      containsWord(lowerQuery, `ב${c.he}`),
   );
-  if (locationMatch) {
-    filters.location = locationMatch[1];
-  }
+  if (city) filters.location = city.en;
 
   // Detect workplace filters
   const workplaceMatch = lowerQuery.match(

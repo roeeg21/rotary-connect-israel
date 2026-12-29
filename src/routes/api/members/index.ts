@@ -1,42 +1,30 @@
-import { json } from "@tanstack/start";
-import { createAPIFileRoute } from "@tanstack/start/api";
+import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
+
 import { members } from "@/data/members";
+import { apiError, parseCount, profileById } from "@/lib/member-api";
 
-export const APIRoute = createAPIFileRoute("/api/members")({
-  // GET all members with optional pagination
-  GET: async ({ request }) => {
-    try {
-      const url = new URL(request.url);
-      const limit = parseInt(url.searchParams.get("limit") || "50");
-      const offset = parseInt(url.searchParams.get("offset") || "0");
+const idsSchema = z.object({ ids: z.array(z.string()).max(200) });
 
-      const paginatedMembers = members.slice(offset, offset + limit);
-
-      return json({
-        members: paginatedMembers,
-        total: members.length,
-      });
-    } catch (error) {
-      console.error("Error fetching members:", error);
-      return json({ error: "Failed to fetch members" }, { status: 500 });
-    }
-  },
-
-  // POST to get specific members by IDs
-  POST: async ({ request }) => {
-    try {
-      const body = await request.json();
-      const { ids } = body;
-
-      if (!Array.isArray(ids)) {
-        return json({ error: "IDs array is required" }, { status: 400 });
-      }
-
-      const foundMembers = members.filter((m) => ids.includes(m.id));
-      return json(foundMembers);
-    } catch (error) {
-      console.error("Error fetching members:", error);
-      return json({ error: "Failed to fetch members" }, { status: 500 });
-    }
+export const Route = createFileRoute("/api/members/")({
+  server: {
+    handlers: {
+      // All members, paginated
+      GET: ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        const limit = parseCount(params.get("limit"), 50, 1, 100);
+        const offset = parseCount(params.get("offset"), 0, 0, members.length);
+        return Response.json({
+          members: members.slice(offset, offset + limit),
+          total: members.length,
+        });
+      },
+      // Specific people by id, in the order requested
+      POST: async ({ request }) => {
+        const parsed = idsSchema.safeParse(await request.json().catch(() => null));
+        if (!parsed.success) return apiError("An ids array of up to 200 ids is required", 400);
+        return Response.json(parsed.data.ids.map(profileById).filter(Boolean));
+      },
+    },
   },
 });

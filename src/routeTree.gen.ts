@@ -17,10 +17,16 @@ import { Route as RegisterRouteImport } from './routes/register'
 import { Route as RegisterFormRouteImport } from './routes/register-form'
 import { Route as SavedRouteImport } from './routes/saved'
 import { Route as SearchRouteImport } from './routes/search'
+import { Route as ApiCategoriesRouteImport } from './routes/api/categories'
+import { Route as ApiSearchRouteImport } from './routes/api/search'
 import { Route as ProfileIdRouteImport } from './routes/profile.$id'
 import { Route as ApiAuthSendOtpRouteImport } from './routes/api/auth/send-otp'
 import { Route as ApiAuthVerifyOtpRouteImport } from './routes/api/auth/verify-otp'
 import { Route as ApiAuthVerifyPasswordRouteImport } from './routes/api/auth/verify-password'
+import { Route as ApiMembersIndexRouteImport } from './routes/api/members/index'
+import { Route as ApiMembersIdRouteImport } from './routes/api/members/$id'
+import { Route as ApiMembersNewRouteImport } from './routes/api/members/new'
+import { Route as ApiMembersIdFamilyRouteImport } from './routes/api/members/$id.family'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -62,6 +68,16 @@ const SearchRoute = SearchRouteImport.update({
   path: '/search',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCategoriesRoute = ApiCategoriesRouteImport.update({
+  id: '/api/categories',
+  path: '/api/categories',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSearchRoute = ApiSearchRouteImport.update({
+  id: '/api/search',
+  path: '/api/search',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProfileIdRoute = ProfileIdRouteImport.update({
   id: '/profile/$id',
   path: '/profile/$id',
@@ -82,6 +98,26 @@ const ApiAuthVerifyPasswordRoute = ApiAuthVerifyPasswordRouteImport.update({
   path: '/api/auth/verify-password',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMembersIndexRoute = ApiMembersIndexRouteImport.update({
+  id: '/api/members/',
+  path: '/api/members/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMembersIdRoute = ApiMembersIdRouteImport.update({
+  id: '/api/members/$id',
+  path: '/api/members/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMembersNewRoute = ApiMembersNewRouteImport.update({
+  id: '/api/members/new',
+  path: '/api/members/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMembersIdFamilyRoute = ApiMembersIdFamilyRouteImport.update({
+  id: '/family',
+  path: '/family',
+  getParentRoute: () => ApiMembersIdRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -92,10 +128,16 @@ export interface FileRoutesByFullPath {
   '/register-form': typeof RegisterFormRoute
   '/saved': typeof SavedRoute
   '/search': typeof SearchRoute
+  '/api/categories': typeof ApiCategoriesRoute
+  '/api/search': typeof ApiSearchRoute
   '/profile/$id': typeof ProfileIdRoute
   '/api/auth/send-otp': typeof ApiAuthSendOtpRoute
   '/api/auth/verify-otp': typeof ApiAuthVerifyOtpRoute
   '/api/auth/verify-password': typeof ApiAuthVerifyPasswordRoute
+  '/api/members/$id': typeof ApiMembersIdRouteWithChildren
+  '/api/members/new': typeof ApiMembersNewRoute
+  '/api/members/': typeof ApiMembersIndexRoute
+  '/api/members/$id/family': typeof ApiMembersIdFamilyRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -106,10 +148,16 @@ export interface FileRoutesByTo {
   '/register-form': typeof RegisterFormRoute
   '/saved': typeof SavedRoute
   '/search': typeof SearchRoute
+  '/api/categories': typeof ApiCategoriesRoute
+  '/api/search': typeof ApiSearchRoute
   '/profile/$id': typeof ProfileIdRoute
   '/api/auth/send-otp': typeof ApiAuthSendOtpRoute
   '/api/auth/verify-otp': typeof ApiAuthVerifyOtpRoute
   '/api/auth/verify-password': typeof ApiAuthVerifyPasswordRoute
+  '/api/members/$id': typeof ApiMembersIdRouteWithChildren
+  '/api/members/new': typeof ApiMembersNewRoute
+  '/api/members': typeof ApiMembersIndexRoute
+  '/api/members/$id/family': typeof ApiMembersIdFamilyRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -121,10 +169,16 @@ export interface FileRoutesById {
   '/register-form': typeof RegisterFormRoute
   '/saved': typeof SavedRoute
   '/search': typeof SearchRoute
+  '/api/categories': typeof ApiCategoriesRoute
+  '/api/search': typeof ApiSearchRoute
   '/profile/$id': typeof ProfileIdRoute
   '/api/auth/send-otp': typeof ApiAuthSendOtpRoute
   '/api/auth/verify-otp': typeof ApiAuthVerifyOtpRoute
   '/api/auth/verify-password': typeof ApiAuthVerifyPasswordRoute
+  '/api/members/$id': typeof ApiMembersIdRouteWithChildren
+  '/api/members/new': typeof ApiMembersNewRoute
+  '/api/members/': typeof ApiMembersIndexRoute
+  '/api/members/$id/family': typeof ApiMembersIdFamilyRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -137,10 +191,16 @@ export interface FileRouteTypes {
     | '/register-form'
     | '/saved'
     | '/search'
+    | '/api/categories'
+    | '/api/search'
     | '/profile/$id'
     | '/api/auth/send-otp'
     | '/api/auth/verify-otp'
     | '/api/auth/verify-password'
+    | '/api/members/$id'
+    | '/api/members/new'
+    | '/api/members/'
+    | '/api/members/$id/family'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -151,10 +211,16 @@ export interface FileRouteTypes {
     | '/register-form'
     | '/saved'
     | '/search'
+    | '/api/categories'
+    | '/api/search'
     | '/profile/$id'
     | '/api/auth/send-otp'
     | '/api/auth/verify-otp'
     | '/api/auth/verify-password'
+    | '/api/members/$id'
+    | '/api/members/new'
+    | '/api/members'
+    | '/api/members/$id/family'
   id:
     | '__root__'
     | '/'
@@ -165,10 +231,16 @@ export interface FileRouteTypes {
     | '/register-form'
     | '/saved'
     | '/search'
+    | '/api/categories'
+    | '/api/search'
     | '/profile/$id'
     | '/api/auth/send-otp'
     | '/api/auth/verify-otp'
     | '/api/auth/verify-password'
+    | '/api/members/$id'
+    | '/api/members/new'
+    | '/api/members/'
+    | '/api/members/$id/family'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -180,10 +252,15 @@ export interface RootRouteChildren {
   RegisterFormRoute: typeof RegisterFormRoute
   SavedRoute: typeof SavedRoute
   SearchRoute: typeof SearchRoute
+  ApiCategoriesRoute: typeof ApiCategoriesRoute
+  ApiSearchRoute: typeof ApiSearchRoute
   ProfileIdRoute: typeof ProfileIdRoute
   ApiAuthSendOtpRoute: typeof ApiAuthSendOtpRoute
   ApiAuthVerifyOtpRoute: typeof ApiAuthVerifyOtpRoute
   ApiAuthVerifyPasswordRoute: typeof ApiAuthVerifyPasswordRoute
+  ApiMembersIdRoute: typeof ApiMembersIdRouteWithChildren
+  ApiMembersNewRoute: typeof ApiMembersNewRoute
+  ApiMembersIndexRoute: typeof ApiMembersIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -244,6 +321,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SearchRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/categories': {
+      id: '/api/categories'
+      path: '/api/categories'
+      fullPath: '/api/categories'
+      preLoaderRoute: typeof ApiCategoriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/search': {
+      id: '/api/search'
+      path: '/api/search'
+      fullPath: '/api/search'
+      preLoaderRoute: typeof ApiSearchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/profile/$id': {
       id: '/profile/$id'
       path: '/profile/$id'
@@ -272,8 +363,48 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthVerifyPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/members/': {
+      id: '/api/members/'
+      path: '/api/members'
+      fullPath: '/api/members/'
+      preLoaderRoute: typeof ApiMembersIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/members/$id': {
+      id: '/api/members/$id'
+      path: '/api/members/$id'
+      fullPath: '/api/members/$id'
+      preLoaderRoute: typeof ApiMembersIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/members/new': {
+      id: '/api/members/new'
+      path: '/api/members/new'
+      fullPath: '/api/members/new'
+      preLoaderRoute: typeof ApiMembersNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/members/$id/family': {
+      id: '/api/members/$id/family'
+      path: '/family'
+      fullPath: '/api/members/$id/family'
+      preLoaderRoute: typeof ApiMembersIdFamilyRouteImport
+      parentRoute: typeof ApiMembersIdRoute
+    }
   }
 }
+
+interface ApiMembersIdRouteChildren {
+  ApiMembersIdFamilyRoute: typeof ApiMembersIdFamilyRoute
+}
+
+const ApiMembersIdRouteChildren: ApiMembersIdRouteChildren = {
+  ApiMembersIdFamilyRoute: ApiMembersIdFamilyRoute,
+}
+
+const ApiMembersIdRouteWithChildren = ApiMembersIdRoute._addFileChildren(
+  ApiMembersIdRouteChildren,
+)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
@@ -284,10 +415,15 @@ const rootRouteChildren: RootRouteChildren = {
   RegisterFormRoute: RegisterFormRoute,
   SavedRoute: SavedRoute,
   SearchRoute: SearchRoute,
+  ApiCategoriesRoute: ApiCategoriesRoute,
+  ApiSearchRoute: ApiSearchRoute,
   ProfileIdRoute: ProfileIdRoute,
   ApiAuthSendOtpRoute: ApiAuthSendOtpRoute,
   ApiAuthVerifyOtpRoute: ApiAuthVerifyOtpRoute,
   ApiAuthVerifyPasswordRoute: ApiAuthVerifyPasswordRoute,
+  ApiMembersIdRoute: ApiMembersIdRouteWithChildren,
+  ApiMembersNewRoute: ApiMembersNewRoute,
+  ApiMembersIndexRoute: ApiMembersIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

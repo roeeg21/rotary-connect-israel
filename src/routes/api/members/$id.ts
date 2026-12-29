@@ -1,21 +1,14 @@
-import { json } from "@tanstack/start";
-import { createAPIFileRoute } from "@tanstack/start/api";
-import { members } from "@/data/members";
+import { createFileRoute } from "@tanstack/react-router";
 
-export const APIRoute = createAPIFileRoute("/api/members/$id")({
-  GET: async ({ params }) => {
-    try {
-      const { id } = params;
-      const member = members.find((m) => m.id === id);
+import { apiError, profileById } from "@/lib/member-api";
 
-      if (!member) {
-        return json({ error: "Member not found" }, { status: 404 });
-      }
-
-      return json(member);
-    } catch (error) {
-      console.error("Error fetching member:", error);
-      return json({ error: "Failed to fetch member" }, { status: 500 });
-    }
+export const Route = createFileRoute("/api/members/$id")({
+  server: {
+    handlers: {
+      GET: ({ params }) => {
+        const profile = profileById(params.id);
+        return profile ? Response.json(profile) : apiError("Member not found", 404);
+      },
+    },
   },
 });

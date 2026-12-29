@@ -27,7 +27,8 @@ class ApiClient {
   private baseUrl: string;
 
   constructor(baseUrl: string = API_BASE_URL) {
-    this.baseUrl = baseUrl;
+    // Endpoints already start with /api, so accept a base URL with or without it.
+    this.baseUrl = baseUrl.replace(/\/+$/, "").replace(/\/api$/, "");
   }
 
   private async request<T>(

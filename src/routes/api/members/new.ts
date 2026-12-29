@@ -1,22 +1,15 @@
-import { json } from "@tanstack/start";
-import { createAPIFileRoute } from "@tanstack/start/api";
+import { createFileRoute } from "@tanstack/react-router";
+
 import { members } from "@/data/members";
+import { parseCount } from "@/lib/member-api";
 
-export const APIRoute = createAPIFileRoute("/api/members/new")({
-  GET: async ({ request }) => {
-    try {
-      const url = new URL(request.url);
-      const limit = parseInt(url.searchParams.get("limit") || "5");
-
-      // Get members marked as new or most recently added
-      const newMembers = members
-        .filter((m) => m.isNew)
-        .slice(0, limit);
-
-      return json(newMembers);
-    } catch (error) {
-      console.error("Error fetching new members:", error);
-      return json({ error: "Failed to fetch new members" }, { status: 500 });
-    }
+export const Route = createFileRoute("/api/members/new")({
+  server: {
+    handlers: {
+      GET: ({ request }) => {
+        const limit = parseCount(new URL(request.url).searchParams.get("limit"), 5, 1, 50);
+        return Response.json(members.filter((m) => m.isNew).slice(0, limit));
+      },
+    },
   },
 });

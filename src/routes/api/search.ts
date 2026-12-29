@@ -1,46 +1,63 @@
-import { json } from "@tanstack/start";
-import { createAPIFileRoute } from "@tanstack/start/api";
+import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
+
+import { apiError, parseCount } from "@/lib/member-api";
 import { smartSearch } from "@/lib/smart-search";
 
-export const APIRoute = createAPIFileRoute("/api/search")({
-  POST: async ({ request }) => {
-    try {
-      const body = await request.json();
-      const { query, limit = 20, relationshipFilter = "all", locationFilter, industryFilter } = body;
+// The mobile app uses plural filter names; the search itself uses singular ones.
+const FILTERS = {
+  all: "all",
+  member: "member",
+  members: "member",
+  spouse: "spouse",
+  spouses: "spouse",
+  child: "child",
+  children: "child",
+  family: "family",
+} as const;
 
-      if (!query || typeof query !== "string") {
-        return json({ error: "Query is required" }, { status: 400 });
-      }
+const searchSchema = z.object({
+  query: z.string().trim().min(1).max(500),
+  limit: z.unknown(),
+  relationshipFilter: z
+    .enum(Object.keys(FILTERS) as [keyof typeof FILTERS, ...(keyof typeof FILTERS)[]])
+    .default("all"),
+  locationFilter: z.string().max(100).nullish(),
+});
 
-      // Use smart search
-      const results = smartSearch(query, {
-        limit,
-        relationshipFilter,
-        locationFilter,
-        industryFilter,
-      });
+export const Route = createFileRoute("/api/search")({
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        const parsed = searchSchema.safeParse(await request.json().catch(() => null));
+        if (!parsed.success) return apiError("A valid search query is required", 400);
+        const { query, limit, relationshipFilter, locationFilter } = parsed.data;
 
-      return json({
-        results: results.map((r) => ({
-          id: r.id,
-          type: r.type,
-          name: r.name,
-          profession: r.profession,
-          workplace: r.workplace,
-          location: r.location,
-          industry: r.industry,
-          relationship: r.relationship,
-          primaryMemberId: r.primaryMemberId,
-          score: r.score,
-          reasons: r.reasons,
-          photo: r.member?.photo || r.familyMember?.profileImage,
-        })),
-        query,
-        totalResults: results.length,
-      });
-    } catch (error) {
-      console.error("Search error:", error);
-      return json({ error: "Search failed" }, { status: 500 });
-    }
+        const results = smartSearch(query, {
+          limit: parseCount(limit, 20, 1, 100),
+          relationshipFilter: FILTERS[relationshipFilter],
+          ...(locationFilter && { locationFilter }),
+        });
+
+        return Response.json({
+          results: results.map((r) => ({
+            id: r.id,
+            type: r.type,
+            name: r.name,
+            profession: r.profession,
+            workplace: r.workplace,
+            location: r.location,
+            industry: r.industry,
+            relationship: r.relationship,
+            primaryMemberId: r.primaryMemberId,
+            score: r.score,
+            reasons: r.reasons,
+            photo: r.member?.photo ?? r.familyMember?.profileImage,
+          })),
+          query,
+          totalResults: results.length,
+        });
+      },
+    },
   },
 });

@@ -1,5 +1,5 @@
-import { json } from "@tanstack/start";
-import { createAPIFileRoute } from "@tanstack/start/api";
+import { createFileRoute } from "@tanstack/react-router";
+
 import { members } from "@/data/members";
 import type { Bi } from "@/data/members";
 
@@ -62,23 +62,16 @@ function getExpertise(): { id: string; name: Bi; count: number; type: string }[]
     .slice(0, 12); // Limit to top 12
 }
 
-export const APIRoute = createAPIFileRoute("/api/categories")({
-  GET: async () => {
-    try {
-      const industries = countByField("industry", "industry").slice(0, 10);
-      const locations = countByField("city", "location").slice(0, 10);
-      const professions = countByField("profession", "profession").slice(0, 10);
-      const expertise = getExpertise();
-
-      return json({
-        industries,
-        locations,
-        professions,
-        expertise,
-      });
-    } catch (error) {
-      console.error("Error fetching categories:", error);
-      return json({ error: "Failed to fetch categories" }, { status: 500 });
-    }
+export const Route = createFileRoute("/api/categories")({
+  server: {
+    handlers: {
+      GET: () =>
+        Response.json({
+          industries: countByField("industry", "industry").slice(0, 10),
+          locations: countByField("city", "location").slice(0, 10),
+          professions: countByField("profession", "profession").slice(0, 10),
+          expertise: getExpertise(),
+        }),
+    },
   },
 });
