@@ -1,6 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 
-import { navItems } from "@/components/layout/AppHeader";
+import { isNavActive, navItems } from "@/components/layout/AppHeader";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -10,36 +10,26 @@ export function BottomNav() {
 
   return (
     <nav
-      className="glass fixed inset-x-0 bottom-0 z-40 border-t border-border/60 md:hidden"
+      className="border-border bg-card fixed inset-x-0 bottom-0 z-40 border-t md:hidden"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
-      aria-label="Primary"
+      aria-label={t("mainMenu")}
     >
-      <ul className="grid h-[68px] grid-cols-4">
+      <ul className="grid h-16 grid-cols-4">
         {navItems.map((item) => {
-          const active = item.to === "/" ? pathname === "/" : pathname.startsWith(item.to);
+          const active = isNavActive(item.to, pathname);
           const Icon = item.icon;
           return (
             <li key={item.to}>
               <Link
                 to={item.to}
+                activeOptions={{ exact: item.to === "/" }}
                 className={cn(
-                  "btn-press flex h-full flex-col items-center justify-center gap-1.5 text-[10px] font-medium transition-all",
-                  active ? "text-primary" : "text-muted-foreground",
+                  "flex h-full flex-col items-center justify-center gap-1 text-xs focus-visible:-outline-offset-2",
+                  active ? "text-primary font-bold" : "text-muted-foreground font-medium",
                 )}
               >
-                <div
-                  className={cn(
-                    "flex size-9 items-center justify-center rounded-full transition-all",
-                    active ? "bg-primary/12 scale-105" : "hover:bg-secondary/60",
-                  )}
-                >
-                  <Icon
-                    className="size-[22px]"
-                    strokeWidth={active ? 2.2 : 1.75}
-                    aria-hidden
-                  />
-                </div>
-                <span className={cn("tracking-tight", active && "font-semibold")}>{t(item.key)}</span>
+                <Icon className="size-[22px]" strokeWidth={active ? 2.25 : 1.75} aria-hidden />
+                {t(item.key)}
               </Link>
             </li>
           );

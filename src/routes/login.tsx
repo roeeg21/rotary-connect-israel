@@ -1,9 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, KeyRound, Loader2, Mail, Sparkles } from "lucide-react";
+import { ChevronLeft, ChevronRight, KeyRound, Loader2, Mail } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 
-import { Logo, RotaryWheel } from "@/components/brand/RotaryMark";
-import { SearchField } from "@/components/SearchField";
 import { useAppState } from "@/lib/app-state";
 import { useI18n } from "@/lib/i18n";
 
@@ -24,7 +22,7 @@ type LoginStep = "email" | "method" | "otp" | "password";
 function LoginPage() {
   const { lang, t, dir } = useI18n();
   const navigate = useNavigate();
-  const { guestSearches, setAccount } = useAppState();
+  const { signIn } = useAppState();
 
   // Form state
   const [step, setStep] = useState<LoginStep>("email");
@@ -34,8 +32,6 @@ function LoginPage() {
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
-  const [isFocused, setIsFocused] = useState(false);
-  const [passwordFocused, setPasswordFocused] = useState(false);
 
   // OTP input refs
   const otpRefs = [
@@ -46,7 +42,7 @@ function LoginPage() {
   ];
 
   const he = lang === "he";
-  const Arrow = dir === "rtl" ? ArrowLeft : ArrowRight;
+  const Arrow = dir === "rtl" ? ChevronLeft : ChevronRight;
 
   // Focus first OTP input when step changes to OTP
   useEffect(() => {
@@ -117,7 +113,8 @@ function LoginPage() {
       }
 
       // Success! Set account and navigate
-      setAccount({
+      signIn({
+        onboarded: true,
         firstName: data.user?.firstName || "",
         lastName: data.user?.lastName || "",
         email: data.email || email,
@@ -198,7 +195,8 @@ function LoginPage() {
       }
 
       // Success! Set account and navigate
-      setAccount({
+      signIn({
+        onboarded: false,
         firstName: "",
         lastName: "",
         email: data.email,
@@ -259,359 +257,226 @@ function LoginPage() {
     setError("");
   };
 
+  const titles: Record<LoginStep, string> = {
+    email: he ? "כניסה לחשבון" : "Sign in",
+    method: he ? "איך תרצו להיכנס?" : "How would you like to sign in?",
+    otp: he ? "הזינו את הקוד" : "Enter the code",
+    password: he ? "הזינו סיסמה" : "Enter your password",
+  };
+  const errorMessage = error && (
+    <p id="login-error" role="alert" className="text-destructive mt-3 text-sm font-medium">
+      {error}
+    </p>
+  );
+  const changeMethod = (
+    <button type="button" onClick={handleBackToMethod} disabled={isLoading} className="text-link">
+      {he ? "כניסה בדרך אחרת" : "Sign in another way"}
+    </button>
+  );
+
   return (
-    <div className="flex min-h-[calc(100vh-8rem)] items-center justify-center py-12">
-      <div className="container-narrow">
-        {/* Card Container */}
-        <div className="mx-auto max-w-md animate-fade-up">
-          {/* Logo & Title */}
-          <div className="text-center">
-            <div className="flex justify-center">
-              <Logo size="lg" />
-            </div>
-            <h1 className="mt-7 text-2xl font-bold tracking-tight sm:text-[1.75rem]">
-              {step === "email" && (he ? "כניסה לחשבון" : "Sign in")}
-              {step === "method" && (he ? "בחרו אופן כניסה" : "Choose sign-in method")}
-              {step === "otp" && (he ? "הזינו את הקוד" : "Enter the code")}
-              {step === "password" && (he ? "הזינו סיסמה" : "Enter password")}
-            </h1>
-            <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-              {step === "email" && t("tagline")}
-              {step === "method" && (
-                <>
-                  {he ? "כניסה עם" : "Signing in as"}{" "}
-                  <span className="font-semibold text-foreground">{email}</span>
-                </>
-              )}
-              {step === "otp" && (
-                <>
-                  {he ? "שלחנו קוד בן 4 ספרות אל" : "We sent a 4-digit code to"}{" "}
-                  <span className="font-semibold text-foreground">{email}</span>
-                </>
-              )}
-              {step === "password" && (
-                <>
-                  {he ? "כניסה עם" : "Signing in as"}{" "}
-                  <span className="font-semibold text-foreground">{email}</span>
-                </>
-              )}
-            </p>
-          </div>
+    <div className="container-app py-10 sm:py-16">
+      <div className="mx-auto max-w-md">
+        <h1 className="text-2xl sm:text-3xl">{titles[step]}</h1>
+        {step !== "email" && (
+          <p className="text-muted-foreground mt-2 text-sm">
+            {step === "otp"
+              ? he
+                ? "שלחנו קוד בן 4 ספרות אל"
+                : "We sent a 4-digit code to"
+              : he
+                ? "החשבון של"
+                : "Account:"}{" "}
+            <bdi className="text-foreground font-semibold">{email}</bdi>
+          </p>
+        )}
 
-          {/* Login Form */}
-          <div className="card-elevated mt-8 p-6 sm:p-8">
-            {step === "email" && (
-              // Email Step
-              <form onSubmit={handleEmailSubmit}>
-                <label className="block">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    {he ? "כתובת דוא״ל" : "Email address"}
-                  </span>
-                  <div className="relative mt-2.5">
-                    <Mail
-                      className={`pointer-events-none absolute top-1/2 -translate-y-1/2 start-4 size-4 transition-all ${
-                        isFocused ? "text-primary scale-105" : "text-muted-foreground"
-                      }`}
-                      strokeWidth={1.75}
-                    />
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => {
-                        setEmail(e.target.value);
-                        setError("");
-                      }}
-                      onFocus={() => setIsFocused(true)}
-                      onBlur={() => setIsFocused(false)}
-                      className="h-12 w-full rounded-xl border border-border bg-card ps-12 pe-4 text-[15px] transition-all outline-none placeholder:text-muted-foreground/70 hover:border-border-strong focus:border-primary focus:ring-4 focus:ring-primary/10"
-                      placeholder="name@example.com"
-                      disabled={isLoading}
-                    />
-                  </div>
-                </label>
+        <div className="sheet-surface mt-6 p-5 sm:p-6">
+          {step === "email" && (
+            <form onSubmit={handleEmailSubmit}>
+              <label htmlFor="login-email" className="field-label">
+                {t("email")}
+              </label>
+              <input
+                id="login-email"
+                type="email"
+                required
+                autoComplete="email"
+                dir="ltr"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  setError("");
+                }}
+                className="field mt-1.5 rtl:text-right"
+                placeholder="name@example.com"
+              />
+              {errorMessage}
+              <button type="submit" className="btn btn-primary mt-5 w-full">
+                {he ? "המשך" : "Continue"}
+              </button>
+            </form>
+          )}
 
-                {error && (
-                  <p className="mt-3 text-sm text-red-600 font-medium">{error}</p>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={isLoading || !email}
-                  className="btn-press mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:bg-[var(--primary-hover)] hover:shadow-raised disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {he ? "המשך" : "Continue"}
-                  <Arrow className="size-4" />
-                </button>
-              </form>
-            )}
-
-            {step === "method" && (
-              // Method Selection Step
-              <div className="space-y-3">
-                <button
-                  type="button"
-                  onClick={() => void handleSelectOtp()}
-                  disabled={isLoading}
-                  className="btn-press flex w-full items-center gap-4 rounded-xl border-2 border-border bg-card p-4 text-start transition-all hover:border-primary hover:bg-primary/5 disabled:opacity-50"
-                >
-                  <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary/10">
-                    <Sparkles className="size-5 text-primary" strokeWidth={1.75} />
-                  </div>
-                  <div className="flex-1">
-                    <p className="font-semibold tracking-tight">
-                      {he ? "קוד חד־פעמי" : "One-time code"}
-                    </p>
-                    <p className="mt-0.5 text-sm text-muted-foreground">
-                      {he ? "נשלח קוד בן 4 ספרות לדוא״ל" : "We'll send a 4-digit code to your email"}
-                    </p>
-                  </div>
-                  {isLoading ? (
-                    <Loader2 className="size-5 animate-spin text-primary" />
-                  ) : (
-                    <Arrow className="size-5 text-muted-foreground" />
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleSelectPassword}
-                  disabled={isLoading}
-                  className="btn-press flex w-full items-center gap-4 rounded-xl border-2 border-border bg-card p-4 text-start transition-all hover:border-primary hover:bg-primary/5 disabled:opacity-50"
-                >
-                  <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-secondary">
-                    <KeyRound className="size-5 text-muted-foreground" strokeWidth={1.75} />
-                  </div>
-                  <div className="flex-1">
-                    <p className="font-semibold tracking-tight">
-                      {he ? "סיסמה" : "Password"}
-                    </p>
-                    <p className="mt-0.5 text-sm text-muted-foreground">
-                      {he ? "כניסה עם סיסמה קבועה" : "Sign in with your password"}
-                    </p>
-                  </div>
-                  <Arrow className="size-5 text-muted-foreground" />
-                </button>
-
-                {error && (
-                  <p className="mt-3 text-center text-sm text-red-600 font-medium">{error}</p>
-                )}
-
-                <button
-                  type="button"
-                  onClick={handleBackToEmail}
-                  className="mt-4 w-full text-center text-sm text-muted-foreground transition-colors hover:text-foreground"
-                >
-                  {he ? "שינוי כתובת דוא״ל" : "Change email address"}
-                </button>
-              </div>
-            )}
-
-            {step === "password" && (
-              // Password Step
-              <form onSubmit={handlePasswordSubmit}>
-                <label className="block">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    {he ? "סיסמה" : "Password"}
-                  </span>
-                  <div className="relative mt-2.5">
-                    <KeyRound
-                      className={`pointer-events-none absolute top-1/2 -translate-y-1/2 start-4 size-4 transition-all ${
-                        passwordFocused ? "text-primary scale-105" : "text-muted-foreground"
-                      }`}
-                      strokeWidth={1.75}
-                    />
-                    <input
-                      type="password"
-                      required
-                      value={password}
-                      onChange={(e) => {
-                        setPassword(e.target.value);
-                        setError("");
-                      }}
-                      onFocus={() => setPasswordFocused(true)}
-                      onBlur={() => setPasswordFocused(false)}
-                      className="h-12 w-full rounded-xl border border-border bg-card ps-12 pe-4 text-[15px] transition-all outline-none placeholder:text-muted-foreground/70 hover:border-border-strong focus:border-primary focus:ring-4 focus:ring-primary/10"
-                      placeholder={he ? "הזינו סיסמה" : "Enter your password"}
-                      disabled={isLoading}
-                      autoFocus
-                    />
-                  </div>
-                </label>
-
-                {error && (
-                  <p className="mt-3 text-sm text-red-600 font-medium">{error}</p>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={isLoading || !password}
-                  className="btn-press mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:bg-[var(--primary-hover)] hover:shadow-raised disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {isLoading ? (
-                    <Loader2 className="size-5 animate-spin" />
-                  ) : (
-                    <>
-                      {he ? "כניסה" : "Sign in"}
-                      <Arrow className="size-4" />
-                    </>
-                  )}
-                </button>
-
-                <div className="mt-4 flex flex-col items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleBackToMethod}
+          {step === "method" && (
+            <>
+              <ul className="divide-border -my-2 divide-y">
+                <li>
+                  <MethodButton
+                    icon={<Mail className="size-5" strokeWidth={1.75} aria-hidden />}
+                    title={he ? "קוד חד־פעמי" : "One-time code"}
+                    hint={he ? "נשלח קוד בן 4 ספרות לדוא״ל" : "We'll email you a 4-digit code"}
+                    onClick={() => void handleSelectOtp()}
                     disabled={isLoading}
-                    className="text-sm text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
-                  >
-                    {he ? "שינוי אופן כניסה" : "Change sign-in method"}
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {step === "otp" && (
-              // OTP Step
-              <div>
-                <div className="flex justify-center gap-3" dir="ltr">
-                  {otpDigits.map((digit, index) => (
-                    <input
-                      key={index}
-                      ref={otpRefs[index]}
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={1}
-                      value={digit}
-                      onChange={(e) => handleOtpChange(index, e.target.value)}
-                      onKeyDown={(e) => handleOtpKeyDown(index, e)}
-                      onPaste={index === 0 ? handleOtpPaste : undefined}
-                      disabled={isLoading}
-                      className={`h-16 w-14 rounded-xl border-2 text-center text-2xl font-bold transition-all outline-none ${
-                        digit
-                          ? "border-primary bg-primary/5 text-primary"
-                          : "border-border bg-card text-foreground"
-                      } focus:border-primary focus:ring-4 focus:ring-primary/10 disabled:opacity-50`}
-                    />
-                  ))}
-                </div>
-
-                {error && (
-                  <p className="mt-4 text-center text-sm text-red-600 font-medium">{error}</p>
-                )}
-
-                {isLoading && (
-                  <div className="mt-4 flex justify-center">
-                    <Loader2 className="size-6 animate-spin text-primary" />
-                  </div>
-                )}
-
-                <div className="mt-6 flex flex-col items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={handleResend}
+                    trailing={
+                      isLoading ? (
+                        <Loader2 className="size-5 animate-spin" aria-hidden />
+                      ) : (
+                        <Arrow className="size-5" aria-hidden />
+                      )
+                    }
+                  />
+                </li>
+                <li>
+                  <MethodButton
+                    icon={<KeyRound className="size-5" strokeWidth={1.75} aria-hidden />}
+                    title={he ? "סיסמה" : "Password"}
+                    hint={he ? "הסיסמה שבחרתם בהרשמה" : "The one you chose when registering"}
+                    onClick={handleSelectPassword}
                     disabled={isLoading}
-                    className="text-sm font-semibold text-primary transition-colors hover:text-primary/80 disabled:opacity-50"
-                  >
-                    {he ? "שליחת קוד חדש" : "Resend code"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleBackToMethod}
-                    disabled={isLoading}
-                    className="text-sm text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
-                  >
-                    {he ? "שינוי אופן כניסה" : "Change sign-in method"}
-                  </button>
-                </div>
-              </div>
-            )}
+                    trailing={<Arrow className="size-5" aria-hidden />}
+                  />
+                </li>
+              </ul>
+              {errorMessage}
+            </>
+          )}
 
-            {step === "email" && (
-              <>
-                {/* Divider */}
-                <div className="my-7 flex items-center gap-4">
-                  <span className="section-divider flex-1" />
-                  <span className="text-xs font-semibold text-muted-foreground">{he ? "או" : "or"}</span>
-                  <span className="section-divider flex-1" />
-                </div>
+          {step === "password" && (
+            <form onSubmit={handlePasswordSubmit}>
+              <label htmlFor="login-password" className="field-label">
+                {he ? "סיסמה" : "Password"}
+              </label>
+              <input
+                id="login-password"
+                type="password"
+                required
+                autoFocus
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  setError("");
+                }}
+                aria-invalid={!!error}
+                aria-describedby={error ? "login-error" : undefined}
+                className="field mt-1.5"
+                disabled={isLoading}
+              />
+              {errorMessage}
+              <button type="submit" disabled={isLoading} className="btn btn-primary mt-5 w-full">
+                {isLoading && <Loader2 className="size-5 animate-spin" aria-hidden />}
+                {t("signIn")}
+              </button>
+            </form>
+          )}
 
-                {/* Google Sign In */}
-                <button
-                  type="button"
-                  onClick={() => void navigate({ to: "/register-form" })}
-                  className="btn-press flex h-12 w-full items-center justify-center gap-3 rounded-xl border border-border bg-card text-sm font-semibold transition-all hover:bg-secondary hover:border-border-strong"
-                >
-                  <svg viewBox="0 0 24 24" className="size-5" aria-hidden>
-                    <path
-                      fill="#4285F4"
-                      d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.7v3h3.9c2.3-2.1 3.5-5.2 3.5-8.9Z"
-                    />
-                    <path
-                      fill="#34A853"
-                      d="M12 24c3.2 0 5.9-1.1 7.9-2.9l-3.9-3c-1.1.7-2.4 1.1-4 1.1-3.1 0-5.7-2.1-6.6-4.9H1.4v3.1A12 12 0 0 0 12 24Z"
-                    />
-                    <path fill="#FBBC05" d="M5.4 14.3a7.2 7.2 0 0 1 0-4.6V6.6H1.4a12 12 0 0 0 0 10.8l4-3.1Z" />
-                    <path
-                      fill="#EA4335"
-                      d="M12 4.8c1.8 0 3.3.6 4.5 1.8l3.4-3.4A12 12 0 0 0 1.4 6.6l4 3.1C6.3 6.9 8.9 4.8 12 4.8Z"
-                    />
-                  </svg>
-                  {he ? "המשך עם Google" : "Continue with Google"}
-                </button>
-
-                <p className="mt-4 text-center text-xs text-muted-foreground leading-relaxed">
-                  {he
-                    ? "גם בכניסה עם Google יש להשלים את שאלון ההרשמה."
-                    : "Even with Google sign-in you must complete the registration questionnaire."}
-                </p>
-              </>
-            )}
-          </div>
-
-          {/* Try Before Register */}
-          <div className="card-premium mt-6 p-6">
-            <div className="flex items-start gap-4">
-              <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-gold-soft">
-                <RotaryWheel className="size-5 text-gold" />
-              </div>
-              <div className="flex-1">
-                <p className="font-bold tracking-tight">
-                  {he ? "רוצים לנסות לפני ההרשמה?" : "Want to try before registering?"}
-                </p>
-                <p className="mt-1.5 text-sm text-muted-foreground leading-relaxed">
-                  {guestSearches >= 1 ? t("guestLimitBody") : t("guestOneSearch")}
-                </p>
-              </div>
-            </div>
-            <div className="mt-5">
-              <SearchField size="md" />
-            </div>
-          </div>
-
-          {/* Create Account Link */}
-          <div className="mt-10 text-center">
-            <p className="text-sm text-muted-foreground">
-              {he ? "אין לכם חשבון?" : "No account yet?"}{" "}
-            </p>
-            <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
-              <Link
-                to="/register-form"
-                className="btn-press inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:bg-[var(--primary-hover)] hover:shadow-raised"
+          {step === "otp" && (
+            <>
+              <div
+                className="flex justify-center gap-3"
+                dir="ltr"
+                role="group"
+                aria-label={titles.otp}
               >
-                {he ? "הרשמה בטופס" : "Registration form"}
-                <Arrow className="size-4" />
-              </Link>
-              <Link
-                to="/register"
-                className="btn-press inline-flex items-center justify-center gap-2 rounded-xl border border-border px-6 py-3 text-sm font-semibold text-muted-foreground transition-all hover:bg-secondary hover:border-border-strong hover:text-foreground"
-              >
-                {he ? "הרשמה חכמה בשיחה" : "Smart chat registration"}
-              </Link>
-            </div>
-          </div>
+                {otpDigits.map((digit, index) => (
+                  <input
+                    key={index}
+                    ref={otpRefs[index]}
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete={index === 0 ? "one-time-code" : "off"}
+                    aria-label={he ? `ספרה ${index + 1} מתוך 4` : `Digit ${index + 1} of 4`}
+                    maxLength={1}
+                    value={digit}
+                    onChange={(e) => handleOtpChange(index, e.target.value)}
+                    onKeyDown={(e) => handleOtpKeyDown(index, e)}
+                    onPaste={index === 0 ? handleOtpPaste : undefined}
+                    disabled={isLoading}
+                    className="field h-14 w-14 px-0 text-center text-2xl font-bold"
+                  />
+                ))}
+              </div>
+              {errorMessage}
+              <div className="mt-4 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => void handleResend()}
+                  disabled={isLoading}
+                  className="btn btn-secondary"
+                >
+                  {isLoading && <Loader2 className="size-4 animate-spin" aria-hidden />}
+                  {he ? "שליחת קוד חדש" : "Send a new code"}
+                </button>
+              </div>
+            </>
+          )}
         </div>
+
+        <div className="mt-4 text-sm">
+          {step === "method" && (
+            <button type="button" onClick={handleBackToEmail} className="text-link">
+              {he ? "שינוי כתובת הדוא״ל" : "Change email address"}
+            </button>
+          )}
+          {(step === "password" || step === "otp") && changeMethod}
+        </div>
+
+        {step === "email" && (
+          <section className="mt-6">
+            <h2 className="text-base">{he ? "עוד אין לכם חשבון?" : "No account yet?"}</h2>
+            <p className="text-muted-foreground mt-1 text-sm">{t("guestOneSearch")}</p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Link to="/register-form" className="btn btn-secondary">
+                {he ? "הרשמה בטופס" : "Register with a form"}
+              </Link>
+              <Link to="/register" className="btn btn-secondary">
+                {he ? "הרשמה בשיחה" : "Register by chat"}
+              </Link>
+            </div>
+          </section>
+        )}
       </div>
     </div>
+  );
+}
+
+function MethodButton({
+  icon,
+  title,
+  hint,
+  trailing,
+  ...props
+}: {
+  icon: React.ReactNode;
+  title: string;
+  hint: string;
+  trailing: React.ReactNode;
+  onClick: () => void;
+  disabled: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      {...props}
+      className="hover:text-primary flex w-full items-center gap-4 py-4 text-start disabled:opacity-60"
+    >
+      <span className="text-primary">{icon}</span>
+      <span className="flex-1">
+        <span className="block font-semibold">{title}</span>
+        <span className="text-muted-foreground block text-sm">{hint}</span>
+      </span>
+      <span className="text-muted-foreground">{trailing}</span>
+    </button>
   );
 }

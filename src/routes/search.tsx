@@ -1,21 +1,10 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Bot, Briefcase, MapPin, SlidersHorizontal, Sparkles, UserSearch, Users } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { SlidersHorizontal } from "lucide-react";
+import { useEffect, useId, useMemo, useState } from "react";
 
-import { SearchResultCard } from "@/components/SearchResultCard";
+import { PersonList } from "@/components/PersonRow";
 import { SearchField } from "@/components/SearchField";
-import { clubs } from "@/data/clubs";
-import { useAppState } from "@/lib/app-state";
-import { useI18n } from "@/lib/i18n";
-import {
-  smartSearch,
-  getSmartSearchFacets,
-  suggestSpellingCorrection,
-  getSearchStats,
-  type SearchResult,
-} from "@/lib/smart-search";
-import { useAISearch } from "@/lib/useAISearch";
-import { cn } from "@/lib/utils";
+import { SearchResultCard } from "@/components/SearchResultCard";
 import {
   Dialog,
   DialogContent,
@@ -24,6 +13,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { getSearchableFamilyMembers } from "@/data/family-members";
+import { members, type Bi } from "@/data/members";
+import { useAppState } from "@/lib/app-state";
+import { useI18n } from "@/lib/i18n";
+import { suggestSpellingCorrection } from "@/lib/smart-search";
+import { useAISearch } from "@/lib/useAISearch";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/search")({
   validateSearch: (s: Record<string, unknown>) => ({ q: typeof s["q"] === "string" ? s["q"] : "" }),
@@ -44,74 +40,63 @@ export const Route = createFileRoute("/search")({
   component: SearchPage,
 });
 
-type RelationshipFilter = "all" | "member" | "spouse" | "child" | "family";
+type RelationshipFilter = "all" | "member" | "spouse" | "child";
 
-function FilterGroup({
+const RELATIONSHIPS = [
+  { value: "all", key: "allPeople" },
+  { value: "member", key: "membersOnly" },
+  { value: "spouse", key: "spouses" },
+  { value: "child", key: "children" },
+] as const;
+
+function uniqueByEn(values: (Bi | undefined)[]) {
+  const map = new Map<string, Bi>();
+  for (const value of values) if (value) map.set(value.en, value);
+  return [...map.values()];
+}
+
+const family = getSearchableFamilyMembers();
+const CITIES = uniqueByEn([...members.map((m) => m.city), ...family.map((f) => f.location)]);
+const INDUSTRIES = uniqueByEn([
+  ...members.map((m) => m.industry),
+  ...family.map((f) => f.industry),
+]);
+
+function FilterSelect({
   label,
+  anyLabel,
   value,
   options,
   onChange,
 }: {
   label: string;
+  anyLabel: string;
   value: string | undefined;
-  options: { value: string; label: string }[];
+  options: Bi[];
   onChange: (v: string | undefined) => void;
 }) {
+  const { lang } = useI18n();
+  const id = useId();
+  const sorted = [...options].sort((a, b) => a[lang].localeCompare(b[lang], lang));
+
   return (
     <div>
-      <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+      <label htmlFor={id} className="field-label">
         {label}
       </label>
       <select
+        id={id}
         value={value ?? ""}
         onChange={(e) => onChange(e.target.value || undefined)}
-        className="mt-2.5 h-12 w-full rounded-xl border border-border bg-card px-4 text-sm font-medium outline-none transition-all hover:border-border-strong focus:border-primary focus:ring-4 focus:ring-primary/10"
+        className="field mt-1.5"
       >
-        <option value="">—</option>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
+        <option value="">{anyLabel}</option>
+        {sorted.map((o) => (
+          <option key={o.en} value={o.en}>
+            {o[lang]}
           </option>
         ))}
       </select>
-    </div>
-  );
-}
-
-function RelationshipTabs({
-  value,
-  onChange,
-}: {
-  value: RelationshipFilter;
-  onChange: (v: RelationshipFilter) => void;
-}) {
-  const { t } = useI18n();
-
-  const tabs: { value: RelationshipFilter; label: string; icon?: React.ReactNode }[] = [
-    { value: "all", label: t("allPeople") },
-    { value: "member", label: t("membersOnly") },
-    { value: "spouse", label: t("spouses"), icon: <Users className="size-3.5" /> },
-    { value: "child", label: t("children"), icon: <Users className="size-3.5" /> },
-  ];
-
-  return (
-    <div className="flex flex-wrap gap-2">
-      {tabs.map((tab) => (
-        <button
-          key={tab.value}
-          type="button"
-          onClick={() => onChange(tab.value)}
-          className={cn(
-            "btn-press inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold transition-all",
-            value === tab.value
-              ? "bg-primary text-primary-foreground shadow-sm"
-              : "bg-secondary text-muted-foreground hover:bg-secondary/80 hover:text-foreground"
-          )}
-        >
-          {tab.icon}
-          {tab.label}
-        </button>
-      ))}
     </div>
   );
 }
@@ -120,15 +105,12 @@ function SearchPage() {
   const { q } = Route.useSearch();
   const { t, lang } = useI18n();
   const navigate = useNavigate();
-  const { addRecentSearch, consumeGuestSearch, isGuest } = useAppState();
+  const { addRecentSearch, consumeGuestSearch } = useAppState();
 
   const [relationshipFilter, setRelationshipFilter] = useState<RelationshipFilter>("all");
   const [locationFilter, setLocationFilter] = useState<string | undefined>();
   const [industryFilter, setIndustryFilter] = useState<string | undefined>();
   const [blocked, setBlocked] = useState(false);
-
-  const facetOptions = useMemo(() => getSmartSearchFacets(), []);
-  const stats = useMemo(() => getSearchStats(), []);
 
   // AI-powered search
   const {
@@ -137,12 +119,9 @@ function SearchPage() {
     intent: searchIntent,
     suggestedCorrections: aiCorrections,
     notFound: aiNotFound,
-    isAIPowered,
   } = useAISearch({
     query: q,
     limit: 100,
-    relationshipFilter,
-    locationFilter,
     enabled: !blocked,
   });
 
@@ -166,27 +145,27 @@ function SearchPage() {
       setBlocked(true);
       return;
     }
+    setBlocked(false);
     addRecentSearch(q);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q]);
 
-  // Apply additional industry filter on top of AI results
+  // Filters narrow the results already on screen, so changing one doesn't repeat the search
   const results = useMemo(() => {
     if (blocked) return [];
+    return aiResults.filter(
+      (r) =>
+        (relationshipFilter === "all" ||
+          (relationshipFilter === "member"
+            ? r.type === "member"
+            : r.relationship === relationshipFilter)) &&
+        (!locationFilter || r.location?.en === locationFilter) &&
+        (!industryFilter || r.industry?.en === industryFilter),
+    );
+  }, [aiResults, relationshipFilter, locationFilter, industryFilter, blocked]);
 
-    let filteredResults = aiResults;
-
-    // Apply industry filter if not already handled by AI
-    if (industryFilter) {
-      filteredResults = filteredResults.filter(
-        (r) => r.industry?.en?.toLowerCase() === industryFilter.toLowerCase()
-      );
-    }
-
-    return filteredResults;
-  }, [aiResults, industryFilter, blocked]);
-
-  const activeFiltersCount = [locationFilter, industryFilter].filter(Boolean).length +
+  const activeFilters =
+    [locationFilter, industryFilter].filter(Boolean).length +
     (relationshipFilter !== "all" ? 1 : 0);
 
   const clearFilters = () => {
@@ -197,260 +176,168 @@ function SearchPage() {
 
   const filters = (
     <div className="space-y-5">
-      {/* Relationship filter (desktop sidebar) */}
-      <div className="hidden lg:block">
-        <label className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          {t("filters")}
-        </label>
-        <div className="mt-3 flex flex-col gap-2">
-          {(["all", "member", "spouse", "child"] as const).map((rel) => (
+      <fieldset>
+        <legend className="field-label">{t("showPeople")}</legend>
+        <div className="mt-1.5 grid grid-cols-2 gap-1 lg:grid-cols-1">
+          {RELATIONSHIPS.map((r) => (
             <button
-              key={rel}
+              key={r.value}
               type="button"
-              onClick={() => setRelationshipFilter(rel)}
+              aria-pressed={relationshipFilter === r.value}
+              onClick={() => setRelationshipFilter(r.value)}
               className={cn(
-                "flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors text-start",
-                relationshipFilter === rel
-                  ? "bg-primary text-primary-foreground"
-                  : "hover:bg-secondary"
+                "min-h-11 rounded-md px-3 text-start text-sm transition-colors",
+                relationshipFilter === r.value
+                  ? "bg-primary-soft text-primary font-bold"
+                  : "hover:bg-secondary font-medium",
               )}
             >
-              {rel !== "all" && rel !== "member" && <Users className="size-4" />}
-              {rel === "all"
-                ? t("allPeople")
-                : rel === "member"
-                  ? t("membersOnly")
-                  : rel === "spouse"
-                    ? t("spouses")
-                    : t("children")}
+              {t(r.key)}
             </button>
           ))}
         </div>
-      </div>
-
-      <FilterGroup
+      </fieldset>
+      <FilterSelect
         label={t("city")}
+        anyLabel={t("anyCity")}
         value={locationFilter}
-        options={facetOptions.locations.map((c) => ({ value: c, label: c }))}
+        options={CITIES}
         onChange={setLocationFilter}
       />
-      <FilterGroup
+      <FilterSelect
         label={t("industry")}
+        anyLabel={t("anyIndustry")}
         value={industryFilter}
-        options={facetOptions.industries.map((c) => ({ value: c, label: c }))}
+        options={INDUSTRIES}
         onChange={setIndustryFilter}
       />
-
-      {activeFiltersCount > 0 && (
-        <button
-          type="button"
-          onClick={clearFilters}
-          className="text-sm font-semibold text-primary transition-colors hover:text-primary/80"
-        >
+      {activeFilters > 0 && (
+        <button type="button" onClick={clearFilters} className="text-link text-sm">
           {t("clearFilters")}
         </button>
       )}
     </div>
   );
 
+  const count = results.length === 1 ? t("oneResult") : `${results.length} ${t("results")}`;
+  const status = !isSearching
+    ? count
+    : results.length > 0
+      ? `${count}, ${t("searchingMore")}`
+      : t("searching");
+  const isEmpty = !blocked && !isSearching && results.length === 0;
+
   return (
-    <div className="container-wide py-8 lg:py-12">
-      {/* Search Bar */}
-      <div className="mx-auto max-w-2xl lg:mx-0 lg:max-w-none">
-        <div className="card-elevated p-5 sm:p-6">
-          <SearchField defaultValue={q} size="md" />
+    <div className="container-app py-6 lg:py-10">
+      <h1 className="sr-only">{q ? `${t("resultsFor")} ${q}` : t("navSearch")}</h1>
+      <SearchField defaultValue={q} />
 
-          {/* Spelling suggestion */}
-          {spellingSuggestion && (
-            <div className="mt-4 flex items-center gap-2.5 text-sm">
-              <Sparkles className="size-4 text-gold" />
-              <span className="text-muted-foreground">{t("searchSuggestion")}:</span>
-              <button
-                type="button"
-                onClick={() =>
-                  void navigate({ to: "/search", search: { q: spellingSuggestion } })
-                }
-                className="font-semibold text-primary hover:underline"
-              >
-                {spellingSuggestion}
-              </button>
-            </div>
-          )}
-        </div>
+      {spellingSuggestion && (
+        <p className="mt-2 flex flex-wrap items-center gap-x-2 text-sm">
+          {t("searchSuggestion")}
+          <Link to="/search" search={{ q: spellingSuggestion }} className="text-link">
+            {spellingSuggestion}
+          </Link>
+        </p>
+      )}
 
-        {/* Mobile relationship tabs */}
-        <div className="mt-5 lg:hidden">
-          <RelationshipTabs value={relationshipFilter} onChange={setRelationshipFilter} />
-        </div>
-      </div>
-
-      <div className="mt-8 lg:grid lg:grid-cols-[280px_1fr] lg:gap-10">
-        {/* Filters Sidebar - Desktop */}
-        <aside className="hidden lg:block">
-          <div className="card-premium sticky top-20 p-5">
-            {filters}
-
-            {/* Stats */}
-            <div className="mt-6 border-t border-border pt-5">
-              <p className="text-xs text-muted-foreground">
-                {stats.totalMembers} {t("membersOnly").toLowerCase()} · {stats.totalFamilyMembers}{" "}
-                {t("familyMembers").toLowerCase()}
-              </p>
-            </div>
-          </div>
+      <div className="mt-4 lg:mt-8 lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
+        <aside className="hidden lg:block" aria-label={t("filters")}>
+          <div className="sticky top-24">{filters}</div>
         </aside>
 
-        {/* Results */}
         <div>
-          <div className="mb-6 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <p className="text-sm text-muted-foreground">
-                <span className="font-bold text-foreground">{blocked ? "—" : results.length}</span>{" "}
-                {t("results")}
-                {q && <span className="ms-1.5 font-medium text-foreground/80">· {q}</span>}
-              </p>
-              {isAIPowered && q && !isSearching && (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
-                  <Bot className="size-3" />
-                  AI
-                </span>
-              )}
-              {isSearching && (
-                <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
-                  <span className="size-3.5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-                  {lang === "he" ? "מחפש..." : "Searching..."}
-                </span>
-              )}
-            </div>
-
-            {/* Mobile Filters */}
+          <div className="flex min-h-11 items-center justify-between gap-4">
+            <p role="status" className="text-sm font-semibold">
+              {!blocked && status}
+            </p>
             <Sheet>
               <SheetTrigger asChild>
-                <button
-                  type="button"
-                  className={cn(
-                    "btn-press inline-flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-semibold transition-all lg:hidden",
-                    activeFiltersCount > 0 && "border-primary text-primary"
-                  )}
-                >
+                <button type="button" className="btn btn-secondary lg:hidden">
                   <SlidersHorizontal className="size-4" strokeWidth={1.75} aria-hidden />
                   {t("filters")}
-                  {activeFiltersCount > 0 && (
-                    <span className="flex size-5 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
-                      {activeFiltersCount}
-                    </span>
-                  )}
+                  {activeFilters > 0 && ` (${activeFilters})`}
                 </button>
               </SheetTrigger>
-              <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto rounded-t-3xl">
+              <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-lg">
                 <SheetHeader>
                   <SheetTitle>{t("filters")}</SheetTitle>
                 </SheetHeader>
-                <div className="px-4 pb-10 pt-4">{filters}</div>
+                <div className="pt-4 pb-6">{filters}</div>
               </SheetContent>
             </Sheet>
           </div>
 
-          {/* Results Grid */}
-          {!blocked && results.length > 0 && (
-            <div className="grid gap-4">
-              {results.map((result) => (
-                <SearchResultCard key={`${result.type}-${result.id}`} result={result} />
-              ))}
-            </div>
-          )}
-
-          {/* Empty State - AI Powered */}
-          {!blocked && results.length === 0 && !isSearching && (
-            <div className="card-premium overflow-hidden">
-              {/* AI Bar Header */}
-              <div className="flex items-center gap-3 border-b border-border bg-gradient-to-r from-primary/5 to-transparent px-6 py-4">
-                <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10">
-                  <Bot className="size-5 text-primary" />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-primary">
-                    {lang === "he" ? "חיפוש חכם" : "Smart Search"}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {lang === "he" ? "לא נמצאו תוצאות" : "No results found"}
-                  </p>
-                </div>
+          <div className="mt-2">
+            {isSearching && results.length === 0 && (
+              <div className="sheet-surface divide-border divide-y" aria-hidden>
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="flex animate-pulse gap-4 p-4 sm:px-5">
+                    <div className="bg-secondary size-12 rounded-full" />
+                    <div className="flex-1 space-y-2 py-1">
+                      <div className="bg-secondary h-4 w-32 rounded-sm" />
+                      <div className="bg-secondary h-3 w-48 rounded-sm" />
+                    </div>
+                  </div>
+                ))}
               </div>
+            )}
 
-              {/* Not Found Message */}
-              <div className="p-6 text-center">
-                <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-secondary">
-                  <UserSearch className="size-7 text-muted-foreground" strokeWidth={1.5} aria-hidden />
-                </div>
+            {results.length > 0 && (
+              <PersonList>
+                {results.map((result) => (
+                  <SearchResultCard key={`${result.type}-${result.id}`} result={result} />
+                ))}
+              </PersonList>
+            )}
 
-                {aiNotFound ? (
-                  <>
-                    <p className="mt-5 text-base font-bold tracking-tight">
-                      {aiNotFound.message[lang]}
-                    </p>
-                    <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground leading-relaxed">
-                      {lang === "he"
-                        ? "נסו לחפש במילים אחרות או בחרו מההצעות הבאות:"
-                        : "Try different keywords or choose from these suggestions:"}
-                    </p>
-
-                    {/* Alternative Suggestions */}
-                    {aiNotFound.alternatives.length > 0 && (
-                      <div className="mt-6 flex flex-wrap justify-center gap-2">
-                        {aiNotFound.alternatives.map((alt, index) => (
-                          <button
-                            key={index}
-                            type="button"
-                            onClick={() => void navigate({ to: "/search", search: { q: alt.query } })}
-                            className="inline-flex items-center gap-2 rounded-full border border-border bg-white px-4 py-2.5 text-sm font-semibold shadow-sm transition-all duration-200 hover:border-primary/30 hover:bg-primary/5 hover:shadow-md active:scale-95"
+            {isEmpty && (
+              <div className="sheet-surface p-5 sm:p-8">
+                <h2 className="text-lg">{aiNotFound?.message[lang] ?? t("noResults")}</h2>
+                <p className="text-muted-foreground mt-1 text-sm">{t("noResultsHint")}</p>
+                {activeFilters > 0 && (
+                  <button type="button" onClick={clearFilters} className="btn btn-secondary mt-4">
+                    {t("clearFilters")}
+                  </button>
+                )}
+                {aiNotFound && aiNotFound.alternatives.length > 0 && (
+                  <div className="mt-5">
+                    <p className="text-sm font-semibold">{t("tryInstead")}</p>
+                    <ul className="mt-1 flex flex-wrap gap-x-6">
+                      {aiNotFound.alternatives.map((alt) => (
+                        <li key={alt.query}>
+                          <Link
+                            to="/search"
+                            search={{ q: alt.query }}
+                            className="text-link text-sm"
                           >
-                            {alt.type === "profession" && <Briefcase className="size-3.5 text-muted-foreground" />}
-                            {alt.type === "location" && <MapPin className="size-3.5 text-muted-foreground" />}
                             {alt.label[lang]}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <p className="mt-5 text-base font-bold tracking-tight">{t("noResults")}</p>
-                    <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground leading-relaxed">
-                      {t("noResultsHint")}
-                    </p>
-                  </>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Guest Limit Dialog */}
-      <Dialog open={blocked} onOpenChange={(o) => !o && void navigate({ to: "/" })}>
+      <Dialog open={blocked} onOpenChange={(open) => !open && void navigate({ to: "/" })}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{t("guestLimitTitle")}</DialogTitle>
-            <DialogDescription>{t("guestLimitBody")}</DialogDescription>
+            <DialogDescription className="pt-1">{t("guestLimitBody")}</DialogDescription>
           </DialogHeader>
-          <div className="mt-4 flex flex-col gap-3 sm:flex-row-reverse">
-            <Link
-              to="/register-form"
-              className="inline-flex flex-1 items-center justify-center rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition-all hover:bg-primary/90"
-            >
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Link to="/register-form" className="btn btn-primary flex-1">
               {t("registerNow")}
             </Link>
-            <Link
-              to="/"
-              className="inline-flex flex-1 items-center justify-center rounded-xl border border-border px-4 py-3 text-sm font-medium transition-colors hover:bg-secondary"
-            >
-              {t("later")}
+            <Link to="/login" className="btn btn-secondary flex-1">
+              {t("signIn")}
             </Link>
           </div>
-          {isGuest && (
-            <p className="mt-2 text-center text-xs text-muted-foreground">{t("guestOneSearch")}</p>
-          )}
         </DialogContent>
       </Dialog>
     </div>

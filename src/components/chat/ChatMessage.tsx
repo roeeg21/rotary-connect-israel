@@ -21,48 +21,28 @@ export function ChatMessage({ message, isRTL }: ChatMessageProps) {
   }
 
   return (
-    <div
-      className={cn(
-        "flex w-full px-4 py-2",
-        isUser ? (isRTL ? "justify-start" : "justify-end") : (isRTL ? "justify-end" : "justify-start")
-      )}
-    >
+    <div className={cn("flex w-full px-4 py-2", isUser ? "justify-end" : "justify-start")}>
       <div
         className={cn(
-          "max-w-[85%] rounded-2xl px-4 py-3 text-[15px] leading-relaxed",
-          isUser
-            ? "bg-primary text-primary-foreground"
-            : "bg-card border border-border shadow-card"
+          "max-w-[85%] rounded-lg px-4 py-3 text-[15px] leading-relaxed",
+          isUser ? "bg-primary text-primary-foreground" : "bg-card border border-border",
         )}
         dir={isRTL ? "rtl" : "ltr"}
       >
-        {/* Avatar for assistant */}
-        {!isUser && (
-          <div className="mb-2 flex items-center gap-2">
-            <div className="flex size-6 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
-              R
-            </div>
-            <span className="text-xs font-medium text-muted-foreground">
-              {isRTL ? "רוטרי קונקט" : "Rotary Connect"}
-            </span>
-          </div>
-        )}
+        <span className="sr-only">
+          {isUser ? (isRTL ? "אתם:" : "You:") : isRTL ? "רוטרי קונקט:" : "Rotary Connect:"}
+        </span>
 
         {/* Message content with proper text direction */}
-        <div
-          className={cn(
-            "whitespace-pre-wrap select-text",
-            isRTL ? "text-right" : "text-left"
-          )}
-        >
+        <div className={cn("whitespace-pre-wrap select-text", isRTL ? "text-right" : "text-left")}>
           {message.content}
         </div>
 
         {/* Timestamp */}
         <div
           className={cn(
-            "mt-1.5 text-[11px] opacity-60",
-            isUser ? "text-primary-foreground/70" : "text-muted-foreground"
+            "mt-1.5 text-xs",
+            isUser ? "text-primary-foreground/85" : "text-muted-foreground",
           )}
         >
           {new Date(message.timestamp).toLocaleTimeString(isRTL ? "he-IL" : "en-US", {

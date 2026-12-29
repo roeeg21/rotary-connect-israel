@@ -41,11 +41,7 @@ const STAGE_LABELS = {
   },
 };
 
-export function ProgressIndicator({
-  currentStage,
-  progress,
-  isRTL,
-}: ProgressIndicatorProps) {
+export function ProgressIndicator({ currentStage, progress, isRTL }: ProgressIndicatorProps) {
   const labels = STAGE_LABELS[isRTL ? "he" : "en"];
   const currentLabel = labels[currentStage] || currentStage;
 
@@ -59,11 +55,16 @@ export function ProgressIndicator({
         </div>
 
         {/* Progress bar */}
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+        <div
+          className="h-1.5 w-full overflow-hidden rounded-full bg-border-strong"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progress}
+          aria-label={currentLabel}
+        >
           <div
-            className={cn(
-              "h-full rounded-full bg-primary transition-all duration-500 ease-out"
-            )}
+            className={cn("h-full rounded-full bg-primary transition-all duration-500 ease-out")}
             style={{ width: `${progress}%` }}
           />
         </div>

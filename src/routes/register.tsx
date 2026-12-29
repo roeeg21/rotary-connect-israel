@@ -199,10 +199,10 @@ function RegisterChatPage() {
         }}
       >
         {/* Header */}
-        <header className="shrink-0 border-b border-border bg-card/95 backdrop-blur-sm">
+        <header className="shrink-0 border-b border-border bg-card">
           <div className="mx-auto flex h-14 max-w-3xl items-center justify-center px-4">
             <div className="flex items-center gap-2 sm:gap-3">
-              <Logo size="sm" />
+              <Logo />
               <span className="font-heading text-sm font-semibold">
                 {tr("סיום ההרשמה", "Complete Registration")}
               </span>
@@ -213,26 +213,16 @@ function RegisterChatPage() {
         {/* Password Setup Form */}
         <div className="flex flex-1 items-center justify-center p-4">
           <div className="w-full max-w-md">
-            {/* Success Icon */}
-            <div className="mb-6 flex justify-center">
-              <div className="flex size-20 items-center justify-center rounded-full bg-green-100 dark:bg-green-900/30">
-                <Check className="size-10 text-green-600 dark:text-green-400" />
-              </div>
-            </div>
-
             {/* Welcome Message */}
-            <div className="mb-8 text-center">
+            <div className="mb-8">
               <h1 className="text-2xl font-bold text-foreground">
                 {tr(
-                  `ברוך הבא, ${completedState.profile.firstName}!`,
+                  `ברוכים הבאים, ${completedState.profile.firstName}!`,
                   `Welcome, ${completedState.profile.firstName}!`,
                 )}
               </h1>
               <p className="mt-2 text-muted-foreground">
-                {tr(
-                  "כעת צור סיסמה כדי לגשת לפרופיל שלך",
-                  "Now create a password to access your profile",
-                )}
+                {tr("נשאר רק לבחור סיסמה לחשבון", "All that is left is to choose a password")}
               </p>
             </div>
 
@@ -254,7 +244,7 @@ function RegisterChatPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={tr("לפחות 6 תווים", "At least 6 characters")}
-                    className="h-12 w-full rounded-xl border border-border bg-card pe-12 ps-11 text-sm outline-none transition-all placeholder:text-muted-foreground focus:border-primary focus:ring-4 focus:ring-primary/10"
+                    className="field h-12 pe-12 ps-11"
                     required
                     minLength={6}
                     autoComplete="new-password"
@@ -262,8 +252,9 @@ function RegisterChatPage() {
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute end-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                    tabIndex={-1}
+                    className="btn-icon absolute end-0 top-1/2 -translate-y-1/2"
+                    aria-label={tr("הצגת הסיסמה", "Show password")}
+                    aria-pressed={showPassword}
                   >
                     {showPassword ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
                   </button>
@@ -285,8 +276,8 @@ function RegisterChatPage() {
                     type={showPassword ? "text" : "password"}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder={tr("הזן שוב את הסיסמה", "Enter password again")}
-                    className="h-12 w-full rounded-xl border border-border bg-card ps-11 text-sm outline-none transition-all placeholder:text-muted-foreground focus:border-primary focus:ring-4 focus:ring-primary/10"
+                    placeholder={tr("הקלידו שוב את הסיסמה", "Enter password again")}
+                    className="field h-12 ps-11"
                     required
                     minLength={6}
                     autoComplete="new-password"
@@ -295,14 +286,14 @@ function RegisterChatPage() {
               </div>
 
               {/* Error Message */}
-              {passwordError && <p className="text-sm text-red-500">{passwordError}</p>}
+              {passwordError && (
+                <p role="alert" className="text-sm font-medium text-destructive">
+                  {passwordError}
+                </p>
+              )}
 
               {/* Submit Button */}
-              <Button
-                type="submit"
-                disabled={isSubmitting}
-                className="h-12 w-full rounded-xl text-base font-semibold"
-              >
+              <Button type="submit" disabled={isSubmitting} className="h-12 w-full text-base">
                 {isSubmitting ? (
                   <span className="flex items-center gap-2">
                     <span className="size-4 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent" />
@@ -311,14 +302,14 @@ function RegisterChatPage() {
                 ) : (
                   <span className="flex items-center gap-2">
                     <User className="size-5" />
-                    {tr("צור חשבון וגש לפרופיל", "Create Account & View Profile")}
+                    {tr("יצירת חשבון", "Create account")}
                   </span>
                 )}
               </Button>
             </form>
 
             {/* Profile Summary */}
-            <div className="mt-8 rounded-xl border border-border bg-card/50 p-4">
+            <div className="mt-8 sheet-surface p-4">
               <h3 className="mb-3 text-sm font-semibold text-muted-foreground">
                 {tr("פרטי החשבון שלך", "Your Account Details")}
               </h3>
@@ -379,10 +370,8 @@ function RegisterChatPage() {
 
           {/* Logo and title */}
           <div className="flex items-center gap-2 sm:gap-3">
-            <Logo size="sm" />
-            <span className="hidden font-heading text-sm font-semibold min-[400px]:inline">
-              {tr("הרשמה חכמה", "Smart Registration")}
-            </span>
+            <Logo />
+            <h1 className="sr-only">{tr("הרשמה בשיחה", "Register by chat")}</h1>
           </div>
 
           {/* Actions */}
@@ -435,9 +424,8 @@ function RegisterChatPage() {
       </div>
 
       {/* Alternative registration link - fixed at bottom */}
-      <div className="shrink-0 border-t border-border bg-surface/95 py-2 text-center backdrop-blur-sm">
+      <div className="shrink-0 border-t border-border bg-surface text-center">
         <p className="text-sm text-muted-foreground">
-          {tr("מעדיפים טופס מסורתי?", "Prefer a traditional form?")}{" "}
           <button
             onClick={async () => {
               // Use draft system to preserve data when switching methods
@@ -463,34 +451,43 @@ function RegisterChatPage() {
                         clubId: state.clubId,
                         customClub: state.customClub,
                         joinYear: state.joinYear,
-                        currentEmployment: state.profile.workplace || state.profile.profession ? {
-                          employer: state.profile.workplace,
-                          role: state.profile.profession || state.profile.jobTitle,
-                          industry: state.profile.industry,
-                        } : undefined,
+                        currentEmployment:
+                          state.profile.workplace || state.profile.profession
+                            ? {
+                                employer: state.profile.workplace,
+                                role: state.profile.profession || state.profile.jobTitle,
+                                industry: state.profile.industry,
+                              }
+                            : undefined,
                         dateOfBirth: state.profile.dateOfBirth,
                         age: state.profile.age,
                         hasHigherEducation: state.profile.hasHigherEducation,
-                        educationHistory: state.profile.educationHistory?.map(edu => ({
+                        educationHistory: state.profile.educationHistory?.map((edu) => ({
                           level: edu.degree as any,
                           fieldOfStudy: edu.fieldOfStudy,
                           institution: edu.institution,
                           graduationYear: edu.graduationYear,
                         })),
-                        military: state.profile.military || (state.profile.militaryService !== undefined ? {
-                          served: state.profile.militaryService,
-                          framework: state.profile.militaryService ? "idf" : "none",
-                          dischargeRank: state.profile.militaryDischargeRank,
-                        } : undefined),
+                        military:
+                          state.profile.military ||
+                          (state.profile.militaryService !== undefined
+                            ? {
+                                served: state.profile.militaryService,
+                                framework: state.profile.militaryService ? "idf" : "none",
+                                dischargeRank: state.profile.militaryDischargeRank,
+                              }
+                            : undefined),
                         hasSpouse: state.hasSpouse,
-                        spouse: state.spouse ? {
-                          firstName: state.spouse.firstName,
-                          lastName: state.spouse.lastName,
-                          profession: state.spouse.profession,
-                        } : undefined,
+                        spouse: state.spouse
+                          ? {
+                              firstName: state.spouse.firstName,
+                              lastName: state.spouse.lastName,
+                              profession: state.spouse.profession,
+                            }
+                          : undefined,
                         hasChildren: state.hasChildren,
                         hasEligibleChildren: state.hasEligibleChildren,
-                        children: state.children.map(child => ({
+                        children: state.children.map((child) => ({
                           firstName: child.name,
                           birthYear: child.dateOfBirth?.slice(0, 4),
                           age: child.age,
@@ -535,9 +532,9 @@ function RegisterChatPage() {
                 navigate({ to: `/register-form${queryString ? `?${queryString}` : ""}` });
               }
             }}
-            className="font-medium text-primary hover:underline"
+            className="text-link"
           >
-            {tr("לחצו כאן", "Click here")}
+            {tr("להרשמה בטופס במקום בשיחה", "Register with the form instead")}
           </button>
         </p>
       </div>

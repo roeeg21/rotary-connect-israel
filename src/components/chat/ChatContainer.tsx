@@ -51,17 +51,10 @@ export function ChatContainer({
   return (
     <div className={cn("flex h-full flex-col bg-background", className)}>
       {/* Messages area - scrollable */}
-      <div
-        ref={scrollRef}
-        className="min-h-0 flex-1 overflow-y-auto"
-        onScroll={handleScroll}
-      >
-        <div className="py-4">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto" onScroll={handleScroll}>
+        <div className="py-4" role="log" aria-live="polite">
           {messages.map((message, index) => (
-            <div
-              key={message.id}
-              ref={index === messages.length - 1 ? lastMessageRef : undefined}
-            >
+            <div key={message.id} ref={index === messages.length - 1 ? lastMessageRef : undefined}>
               <ChatMessage message={message} isRTL={isRTL} />
             </div>
           ))}

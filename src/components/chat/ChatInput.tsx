@@ -62,7 +62,7 @@ export function ChatInput({
         handleSend();
       }
     },
-    [handleSend]
+    [handleSend],
   );
 
   const handleChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -74,16 +74,14 @@ export function ChatInput({
     textarea.style.height = `${Math.min(textarea.scrollHeight, 160)}px`;
   }, []);
 
-  const defaultPlaceholder = isRTL
-    ? "הקלידו את התשובה שלכם..."
-    : "Type your answer...";
+  const defaultPlaceholder = isRTL ? "הקלידו את התשובה שלכם..." : "Type your answer...";
 
   return (
     <div className="border-t border-border bg-card px-4 py-3">
       <div
         className={cn(
-          "flex items-end gap-2 rounded-2xl border border-border bg-surface px-3 py-2",
-          "transition-colors focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/10"
+          "flex items-end gap-2 rounded-lg border border-input bg-card py-1.5 ps-3 pe-1.5",
+          "transition-colors focus-within:border-primary focus-within:ring-1 focus-within:ring-primary",
         )}
         dir={isRTL ? "rtl" : "ltr"}
       >
@@ -104,12 +102,13 @@ export function ChatInput({
           onKeyDown={handleKeyDown}
           disabled={disabled || isLoading}
           placeholder={placeholder || defaultPlaceholder}
+          aria-label={placeholder || defaultPlaceholder}
           rows={1}
           className={cn(
             "max-h-40 min-h-[44px] flex-1 resize-none bg-transparent py-2 text-[15px] leading-relaxed outline-none",
             "placeholder:text-muted-foreground",
             "disabled:cursor-not-allowed disabled:opacity-60",
-            isRTL ? "text-right" : "text-left"
+            isRTL ? "text-right" : "text-left",
           )}
           style={{ direction: isRTL ? "rtl" : "ltr" }}
         />
@@ -120,28 +119,22 @@ export function ChatInput({
           onClick={handleSend}
           disabled={!value.trim() || disabled || isLoading}
           className={cn(
-            "flex size-9 shrink-0 items-center justify-center rounded-full",
+            "flex size-11 shrink-0 items-center justify-center rounded-md",
             "bg-primary text-primary-foreground",
             "transition-all duration-200",
-            "hover:bg-primary/90 hover:shadow-raised",
+            "hover:bg-[var(--primary-hover)]",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
-            "disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground"
+            "disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground",
           )}
           aria-label={isRTL ? "שליחה" : "Send"}
         >
-          {isLoading ? (
-            <Loader2 className="size-5 animate-spin" />
-          ) : (
-            <ArrowUp className="size-5" />
-          )}
+          {isLoading ? <Loader2 className="size-5 animate-spin" /> : <ArrowUp className="size-5" />}
         </button>
       </div>
 
       {/* Helper text */}
-      <p className="mt-2 text-center text-xs text-muted-foreground">
-        {isRTL
-          ? "Enter לשליחה · Shift+Enter לשורה חדשה"
-          : "Enter to send · Shift+Enter for new line"}
+      <p className="mt-2 hidden text-center text-xs text-muted-foreground md:block">
+        {isRTL ? "Enter לשליחה, Shift+Enter לשורה חדשה" : "Enter to send, Shift+Enter for new line"}
       </p>
     </div>
   );

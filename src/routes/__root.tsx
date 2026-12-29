@@ -16,27 +16,21 @@ import { AppHeader } from "@/components/layout/AppHeader";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { AppStateProvider } from "@/lib/app-state";
-import { I18nProvider } from "@/lib/i18n";
+import { I18nProvider, useI18n } from "@/lib/i18n";
 import { Toaster } from "@/components/ui/sonner";
 
+// These two can render outside the language provider, so they carry both languages.
 function NotFoundComponent() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
-        <h1 className="text-7xl font-bold text-foreground">404</h1>
-        <h2 className="mt-4 text-xl font-semibold text-foreground">Page not found</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          The page you're looking for doesn't exist or has been moved.
-        </p>
-        <div className="mt-6">
-          <Link
-            to="/"
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-          >
-            Go home
-          </Link>
-        </div>
-      </div>
+    <div className="container-app py-16">
+      <h1 className="text-2xl sm:text-3xl">הדף לא נמצא</h1>
+      <p className="mt-2">ייתכן שהקישור השתנה או שהפרופיל כבר לא ברשת.</p>
+      <p className="text-muted-foreground mt-4 text-sm" lang="en" dir="ltr">
+        Page not found. The link may have changed, or the profile is no longer in the network.
+      </p>
+      <Link to="/" className="btn btn-primary mt-6">
+        לחיפוש / Search
+      </Link>
     </div>
   );
 }
@@ -49,31 +43,26 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
   }, [error]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">
-          This page didn't load
-        </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Something went wrong on our end. You can try refreshing or head back home.
-        </p>
-        <div className="mt-6 flex flex-wrap justify-center gap-2">
-          <button
-            onClick={() => {
-              router.invalidate();
-              reset();
-            }}
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-          >
-            Try again
-          </button>
-          <a
-            href="/"
-            className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
-          >
-            Go home
-          </a>
-        </div>
+    <div className="container-app py-16">
+      <h1 className="text-2xl sm:text-3xl">הדף לא נטען</h1>
+      <p className="mt-2">משהו השתבש אצלנו. נסו לטעון שוב, או חזרו לדף הבית.</p>
+      <p className="text-muted-foreground mt-4 text-sm" lang="en" dir="ltr">
+        This page didn't load. Try again, or go back to the home page.
+      </p>
+      <div className="mt-6 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            void router.invalidate();
+            reset();
+          }}
+          className="btn btn-primary"
+        >
+          לנסות שוב / Try again
+        </button>
+        <a href="/" className="btn btn-secondary">
+          לדף הבית / Home
+        </a>
       </div>
     </div>
   );
@@ -83,7 +72,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   head: () => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" },
+      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { title: "Rotary Connect Israel" },
       {
         name: "description",
@@ -96,13 +85,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       // PWA meta tags
-      { name: "theme-color", content: "#0071E3" },
+      { name: "theme-color", content: "#17458F" },
       { name: "mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-status-bar-style", content: "default" },
       { name: "apple-mobile-web-app-title", content: "Rotary IL" },
       { name: "application-name", content: "Rotary Connect Israel" },
-      { name: "msapplication-TileColor", content: "#0071E3" },
+      { name: "msapplication-TileColor", content: "#17458F" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
@@ -110,7 +99,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Heebo:wght@400;500;600;700;800&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&family=Open+Sans:wght@400;500;600;700&display=swap",
       },
       { rel: "icon", href: "/app_logo.png", type: "image/png" },
       { rel: "manifest", href: "/manifest.json" },
@@ -150,15 +139,24 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
-// Routes that use their own full-screen layout (no header/footer/bottom nav)
-const FULLSCREEN_ROUTES = ["/register"];
+function SkipLink() {
+  const { t } = useI18n();
+  return (
+    <a
+      href="#main"
+      className="btn btn-primary sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-2 focus:z-50 focus:px-5"
+    >
+      {t("skipToContent")}
+    </a>
+  );
+}
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const location = useLocation();
 
-  // Check if current route should be full-screen (no layout chrome)
-  const isFullscreen = FULLSCREEN_ROUTES.some(route => location.pathname.startsWith(route));
+  // Only the chat fills the screen; the form at /register-form keeps the header and menu
+  const isFullscreen = location.pathname.replace(/\/$/, "") === "/register";
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -169,10 +167,11 @@ function RootComponent() {
             <Outlet />
           ) : (
             // Standard layout with header/footer
-            <div className="flex min-h-screen flex-col">
+            <div className="flex min-h-dvh flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
+              <SkipLink />
               <AppHeader />
               {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-              <main className="flex-1 pb-24 md:pb-0">
+              <main id="main" tabIndex={-1} className="flex-1 outline-none">
                 <Outlet />
               </main>
               <SiteFooter />

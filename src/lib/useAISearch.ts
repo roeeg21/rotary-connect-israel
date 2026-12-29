@@ -38,11 +38,7 @@ export function useAISearch({
   locationFilter,
   enabled = true,
 }: UseAISearchOptions): AISearchResult {
-  const {
-    data,
-    isLoading,
-    error,
-  } = useQuery({
+  const { data, isLoading, isPlaceholderData, error } = useQuery({
     queryKey: ["aiSearch", query, limit, relationshipFilter, locationFilter],
     queryFn: async () => {
       try {
@@ -80,6 +76,18 @@ export function useAISearch({
       }
     },
     enabled: enabled && query.length > 0,
+    // The AI takes several seconds, so show the instant on-device matches until it answers
+    placeholderData: () => {
+      const results = smartSearch(query, { limit, relationshipFilter, locationFilter });
+      return {
+        results,
+        intent: undefined,
+        totalCount: results.length,
+        hasMore: false,
+        suggestedCorrections: [],
+        isAIPowered: false,
+      };
+    },
     staleTime: 30000, // Cache results for 30 seconds
     gcTime: 60000, // Keep in cache for 1 minute
   });
@@ -102,7 +110,7 @@ export function useAISearch({
 
   return {
     results: data?.results || [],
-    isLoading,
+    isLoading: isLoading || isPlaceholderData,
     error: error as Error | null,
     intent: data?.intent,
     suggestedCorrections: data?.suggestedCorrections,

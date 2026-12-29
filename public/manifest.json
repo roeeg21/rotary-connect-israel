@@ -4,8 +4,8 @@
   "description": "Professional networking platform for Rotary Israel members",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#FFFFFF",
-  "theme_color": "#0071E3",
+  "background_color": "#FCFBF8",
+  "theme_color": "#17458F",
   "orientation": "portrait-primary",
   "icons": [
     {

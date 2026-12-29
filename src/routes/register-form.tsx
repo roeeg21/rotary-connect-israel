@@ -3,28 +3,19 @@ import { useServerFn } from "@tanstack/react-start";
 import {
   ArrowLeft,
   ArrowRight,
-  Briefcase,
-  Check,
   ChevronLeft,
   ChevronRight,
   Eye,
   EyeOff,
-  GraduationCap,
-  Heart,
   Lock,
   MessageSquare,
   Plus,
-  Shield,
-  Sparkles,
   Trash2,
-  User,
-  Users,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
-import { Logo } from "@/components/brand/RotaryMark";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { clubs } from "@/data/clubs";
@@ -105,43 +96,30 @@ function Field({
 }: {
   label: string;
   children: React.ReactNode;
-  hint?: string;
+  hint?: string | undefined;
   required?: boolean;
-  error?: string;
+  error?: string | undefined;
 }) {
   return (
     <label className="block">
-      <span className="text-xs font-medium text-muted-foreground">
+      <span className="field-label">
         {label}
         {required && <span className="text-destructive ms-1">*</span>}
       </span>
       <div className="mt-2">{children}</div>
       {hint && <span className="mt-1.5 block text-xs text-muted-foreground">{hint}</span>}
-      {error && <span className="mt-1.5 block text-xs text-destructive">{error}</span>}
+      {error && (
+        <span role="alert" className="mt-1.5 block text-sm font-medium text-destructive">
+          {error}
+        </span>
+      )}
     </label>
   );
 }
 
-const inputCls =
-  "h-12 w-full rounded-xl border bg-card px-4 text-[15px] transition-all outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-4 focus:ring-primary/10";
+const inputCls = "field aria-invalid:border-destructive";
 
 const selectCls = inputCls;
-
-// ============================================================================
-// STEP ICONS
-// ============================================================================
-
-const STEP_ICONS: Record<RegistrationStep, React.ReactNode> = {
-  personal: <User className="size-5" />,
-  rotary: <Sparkles className="size-5" />,
-  professional: <Briefcase className="size-5" />,
-  education: <GraduationCap className="size-5" />,
-  military: <Shield className="size-5" />,
-  interests: <Heart className="size-5" />,
-  spouse: <Users className="size-5" />,
-  children: <Users className="size-5" />,
-  review: <Check className="size-5" />,
-};
 
 // ============================================================================
 // MAIN COMPONENT
@@ -162,8 +140,6 @@ function RegisterPage() {
   const he = lang === "he";
   const tr = useCallback((heText: string, enText: string) => (he ? heText : enText), [he]);
   const isRTL = dir === "rtl";
-  const NavArrow = isRTL ? ChevronRight : ChevronLeft;
-  const ForwardArrow = isRTL ? ArrowLeft : ArrowRight;
 
   // Form state
   const [currentStep, setCurrentStep] = useState<RegistrationStep>("personal");
@@ -186,10 +162,13 @@ function RegisterPage() {
     phone: searchParams.phone || "",
     city: searchParams.city || "",
     clubId: searchParams.club || "",
-    currentEmployment: searchParams.profession || searchParams.workplace ? {
-      role: searchParams.profession || "",
-      employer: searchParams.workplace || "",
-    } : undefined,
+    currentEmployment:
+      searchParams.profession || searchParams.workplace
+        ? {
+            role: searchParams.profession || "",
+            employer: searchParams.workplace || "",
+          }
+        : undefined,
     registrationMethod: "form",
   }));
 
@@ -201,9 +180,6 @@ function RegisterPage() {
   // Current step index
   const currentStepIndex = REGISTRATION_STEPS.indexOf(currentStep);
   const currentStepConfig = STEP_CONFIGS.find((s) => s.id === currentStep);
-
-  // Calculate progress percentage
-  const progress = Math.round(((currentStepIndex + 1) / REGISTRATION_STEPS.length) * 100);
 
   // Years for dropdowns
   const years = useMemo(() => {
@@ -259,50 +235,60 @@ function RegisterPage() {
     }
   }, [currentStepIndex, goToStep]);
 
-  // Validation for current step
+  // Validation for current step: show the message at the field and move focus there
+  const [fieldError, setFieldError] = useState<FieldError | null>(null);
+  const fail = useCallback((field: string, message: string) => {
+    setFieldError({ field, message });
+    document.getElementById(field)?.focus();
+    return false;
+  }, []);
+
   const validateCurrentStep = useCallback((): boolean => {
+    setFieldError(null);
     switch (currentStep) {
       case "personal":
         if (!formData.firstName?.trim()) {
-          toast.error(tr("נא להזין שם פרטי", "Please enter first name"));
-          return false;
+          return fail("firstName", tr("נא להזין שם פרטי", "Please enter first name"));
         }
         if (!formData.lastName?.trim()) {
-          toast.error(tr("נא להזין שם משפחה", "Please enter last name"));
-          return false;
+          return fail("lastName", tr("נא להזין שם משפחה", "Please enter last name"));
         }
         if (!formData.email?.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
-          toast.error(tr("נא להזין כתובת דוא״ל תקינה", "Please enter a valid email address"));
-          return false;
+          return fail(
+            "email",
+            tr("נא להזין כתובת דוא״ל תקינה", "Please enter a valid email address"),
+          );
         }
         return true;
 
       case "rotary":
         if (!formData.clubId && !formData.customClub?.trim()) {
-          toast.error(tr("נא לבחור מועדון רוטרי", "Please select a Rotary club"));
-          return false;
+          return fail("clubId", tr("נא לבחור מועדון רוטרי", "Please select a Rotary club"));
         }
         if (!formData.joinYear?.trim()) {
-          toast.error(tr("נא לבחור שנת הצטרפות", "Please select join year"));
-          return false;
+          return fail("joinYear", tr("נא לבחור שנת הצטרפות", "Please select join year"));
         }
         return true;
 
       case "review":
         if (!formData.consent?.dataAccuracy) {
-          toast.error(tr("נא לאשר את נכונות הפרטים", "Please confirm data accuracy"));
-          return false;
+          return fail(
+            "dataAccuracy",
+            tr("נא לאשר את נכונות הפרטים", "Please confirm data accuracy"),
+          );
         }
         if (!formData.consent?.privacyNotice) {
-          toast.error(tr("נא לאשר את מדיניות הפרטיות", "Please accept privacy policy"));
-          return false;
+          return fail(
+            "privacyNotice",
+            tr("נא לאשר את מדיניות הפרטיות", "Please accept privacy policy"),
+          );
         }
         return true;
 
       default:
         return true;
     }
-  }, [currentStep, formData, tr]);
+  }, [currentStep, formData, tr, fail]);
 
   // Handle next button click
   const handleNext = useCallback(async () => {
@@ -319,7 +305,9 @@ function RegisterPage() {
           setDraftId(existingDraft.id);
           setFormData((prev) => ({ ...prev, ...existingDraft.data }));
           setCompletedSteps(existingDraft.completedSteps);
-          toast.info(tr("נמצאה הרשמה קודמת - ממשיכים ממנה", "Found previous registration - resuming"));
+          toast.info(
+            tr("נמצאה הרשמה קודמת - ממשיכים ממנה", "Found previous registration - resuming"),
+          );
         } else {
           // Create new draft
           const draft = await createDraftFn({
@@ -345,83 +333,102 @@ function RegisterPage() {
     }
 
     goNext();
-  }, [currentStep, draftId, formData, validateCurrentStep, getDraftByEmailFn, createDraftFn, goNext, tr]);
+  }, [
+    currentStep,
+    draftId,
+    formData,
+    validateCurrentStep,
+    getDraftByEmailFn,
+    createDraftFn,
+    goNext,
+    tr,
+  ]);
 
   // Handle password submission and final registration
-  const handlePasswordSubmit = useCallback(async (e: React.FormEvent) => {
-    e.preventDefault();
-    setPasswordError(null);
+  const handlePasswordSubmit = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      setPasswordError(null);
 
-    if (password.length < 6) {
-      setPasswordError(tr("הסיסמה חייבת להכיל לפחות 6 תווים", "Password must be at least 6 characters"));
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      setPasswordError(tr("הסיסמאות אינן תואמות", "Passwords do not match"));
-      return;
-    }
-
-    setIsLoading(true);
-
-    try {
-      if (draftId) {
-        // Save final data and complete registration
-        await updateDraftFn({
-          data: {
-            id: draftId,
-            updates: {
-              data: formData,
-              completedSteps: [...completedSteps, "review"],
-            },
-          },
-        });
-
-        const result = await completeRegistrationFn({
-          data: { draftId, password },
-        });
-
-        if (!result.success) {
-          throw new Error(result.error || "Registration failed");
-        }
+      if (password.length < 6) {
+        setPasswordError(
+          tr("הסיסמה חייבת להכיל לפחות 6 תווים", "Password must be at least 6 characters"),
+        );
+        return;
       }
 
-      // Sign in the user
-      signIn({
-        firstName: formData.firstName || "",
-        lastName: formData.lastName || "",
-        email: formData.email || "",
-        club: formData.customClub || formData.clubId || "",
-        onboarded: true,
-      });
+      if (password !== confirmPassword) {
+        setPasswordError(tr("הסיסמאות אינן תואמות", "Passwords do not match"));
+        return;
+      }
 
-      toast.success(tr("ברוכים הבאים לרשת!", "Welcome to the network!"));
-      await navigate({ to: "/me" });
-    } catch (error) {
-      console.error("Registration failed:", error);
-      setPasswordError(tr("אירעה שגיאה. נסו שוב.", "An error occurred. Please try again."));
-    } finally {
-      setIsLoading(false);
-    }
-  }, [password, confirmPassword, draftId, formData, completedSteps, updateDraftFn, completeRegistrationFn, signIn, navigate, tr]);
+      setIsLoading(true);
+
+      try {
+        if (draftId) {
+          // Save final data and complete registration
+          await updateDraftFn({
+            data: {
+              id: draftId,
+              updates: {
+                data: formData,
+                completedSteps: [...completedSteps, "review"],
+              },
+            },
+          });
+
+          const result = await completeRegistrationFn({
+            data: { draftId, password },
+          });
+
+          if (!result.success) {
+            throw new Error(result.error || "Registration failed");
+          }
+        }
+
+        // Sign in the user
+        signIn({
+          firstName: formData.firstName || "",
+          lastName: formData.lastName || "",
+          email: formData.email || "",
+          club: formData.customClub || formData.clubId || "",
+          onboarded: true,
+        });
+
+        toast.success(tr("ברוכים הבאים לרשת!", "Welcome to the network!"));
+        await navigate({ to: "/me" });
+      } catch (error) {
+        console.error("Registration failed:", error);
+        setPasswordError(tr("אירעה שגיאה. נסו שוב.", "An error occurred. Please try again."));
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [
+      password,
+      confirmPassword,
+      draftId,
+      formData,
+      completedSteps,
+      updateDraftFn,
+      completeRegistrationFn,
+      signIn,
+      navigate,
+      tr,
+    ],
+  );
 
   // Password setup screen
   if (showPasswordSetup) {
     return (
       <div className="container-narrow py-10 sm:py-14" dir={dir}>
         <div className="mx-auto max-w-md">
-          <div className="mb-6 flex justify-center">
-            <div className="flex size-20 items-center justify-center rounded-full bg-green-100 dark:bg-green-900/30">
-              <Check className="size-10 text-green-600 dark:text-green-400" />
-            </div>
-          </div>
-
-          <div className="mb-8 text-center">
+          <div className="mb-8">
             <h1 className="text-2xl font-bold text-foreground">
-              {tr(`ברוך הבא, ${formData.firstName}!`, `Welcome, ${formData.firstName}!`)}
+              {tr(`ברוכים הבאים, ${formData.firstName}!`, `Welcome, ${formData.firstName}!`)}
             </h1>
             <p className="mt-2 text-muted-foreground">
-              {tr("כעת צור סיסמה כדי לגשת לפרופיל שלך", "Now create a password to access your profile")}
+              {tr("נשאר רק לבחור סיסמה לחשבון", "All that is left is to choose a password")}
             </p>
           </div>
 
@@ -442,8 +449,9 @@ function RegisterPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute end-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                  tabIndex={-1}
+                  className="btn-icon absolute end-0 top-1/2 -translate-y-1/2"
+                  aria-label={tr("הצגת הסיסמה", "Show password")}
+                  aria-pressed={showPassword}
                 >
                   {showPassword ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
                 </button>
@@ -457,7 +465,7 @@ function RegisterPage() {
                   type={showPassword ? "text" : "password"}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder={tr("הזן שוב את הסיסמה", "Enter password again")}
+                  placeholder={tr("הקלידו שוב את הסיסמה", "Enter password again")}
                   className={`${inputCls} ps-11`}
                   required
                   minLength={6}
@@ -466,7 +474,11 @@ function RegisterPage() {
               </div>
             </Field>
 
-            {passwordError && <p className="text-sm text-destructive">{passwordError}</p>}
+            {passwordError && (
+              <p role="alert" className="text-sm font-medium text-destructive">
+                {passwordError}
+              </p>
+            )}
 
             <div className="flex gap-3 pt-4">
               <Button
@@ -478,7 +490,9 @@ function RegisterPage() {
                 {tr("חזרה", "Back")}
               </Button>
               <Button type="submit" disabled={isLoading} className="flex-1">
-                {isLoading ? tr("יוצר חשבון...", "Creating account...") : tr("צור חשבון", "Create Account")}
+                {isLoading
+                  ? tr("יוצר חשבון...", "Creating account...")
+                  : tr("יצירת חשבון", "Create account")}
               </Button>
             </div>
           </form>
@@ -489,128 +503,103 @@ function RegisterPage() {
 
   return (
     <div className="container-narrow py-10 sm:py-14" dir={dir}>
-      {/* Header */}
-      <div className="text-center">
-        <div className="flex justify-center">
-          <Logo size="lg" />
-        </div>
-        <h1 className="mt-6 text-2xl font-bold tracking-tight sm:text-3xl">
-          {tr("יצירת הפרופיל שלך", "Create your profile")}
-        </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          {tr("תשעה שלבים לבניית הפרופיל המקצועי שלך", "Nine steps to build your professional profile")}
+      <h1 className="text-2xl sm:text-3xl">{tr("יצירת הפרופיל שלך", "Create your profile")}</h1>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {tr(
+          "ככל שתמלאו יותר, כך יהיה קל יותר למצוא אתכם. רק שדות עם * הם חובה.",
+          "The more you fill in, the easier you are to find. Only fields marked * are required.",
+        )}
+      </p>
+      <Link to="/register" className="text-link gap-2 text-sm">
+        <MessageSquare className="size-4" aria-hidden />
+        {tr("להרשמה בשיחה במקום בטופס", "Register by chat instead")}
+      </Link>
+
+      {/* Steps: finished ones can be reopened */}
+      <nav className="mt-4" aria-label={tr("שלבי ההרשמה", "Registration steps")}>
+        <p className="text-sm font-semibold" aria-live="polite">
+          {tr(
+            `שלב ${currentStepIndex + 1} מתוך ${REGISTRATION_STEPS.length}`,
+            `Step ${currentStepIndex + 1} of ${REGISTRATION_STEPS.length}`,
+          )}
         </p>
-
-        {/* Switch to chat registration */}
-        <div className="mt-4">
-          <Link
-            to="/register"
-            className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-4 py-2 text-sm font-medium text-primary transition-colors hover:bg-primary/20"
-          >
-            <MessageSquare className="size-4" />
-            {tr("מעדיפים הרשמה בשיחה? לחצו כאן", "Prefer chat registration? Click here")}
-            <ForwardArrow className="size-4" />
-          </Link>
-        </div>
-      </div>
-
-      {/* Progress Bar */}
-      <div className="mt-8">
-        <div className="flex items-center justify-between text-xs text-muted-foreground mb-2">
-          <span>{currentStepConfig?.title[lang] || ""}</span>
-          <span>{progress}%</span>
-        </div>
-        <div className="h-2 rounded-full bg-border overflow-hidden">
-          <div
-            className="h-full bg-primary transition-all duration-300"
-            style={{ width: `${progress}%` }}
-          />
-        </div>
-      </div>
-
-      {/* Step Navigation (Horizontal on desktop, simplified on mobile) */}
-      <div className="mt-6 hidden sm:block">
-        <div className="flex gap-1 overflow-x-auto pb-2">
+        <ol className="flex gap-1">
           {REGISTRATION_STEPS.map((step, index) => {
-            const config = STEP_CONFIGS.find((s) => s.id === step);
+            const title = STEP_CONFIGS.find((c) => c.id === step)?.title[lang];
             const isActive = step === currentStep;
-            const isCompleted = completedSteps.includes(step);
-            const isPast = index < currentStepIndex;
-
+            const isDone = completedSteps.includes(step) || index < currentStepIndex;
             return (
-              <button
-                key={step}
-                onClick={() => (isPast || isCompleted) && goToStep(step)}
-                disabled={!isPast && !isCompleted && !isActive}
-                className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition-all whitespace-nowrap ${
-                  isActive
-                    ? "bg-primary text-primary-foreground"
-                    : isCompleted || isPast
-                      ? "bg-secondary text-foreground hover:bg-secondary/80 cursor-pointer"
-                      : "bg-muted text-muted-foreground cursor-not-allowed"
-                }`}
-              >
-                {isCompleted ? (
-                  <Check className="size-4" />
-                ) : (
-                  <span className="flex size-5 items-center justify-center rounded-full bg-background/20 text-[10px]">
-                    {index + 1}
-                  </span>
-                )}
-                {config?.title[lang]}
-              </button>
+              <li key={step} className="flex-1">
+                <button
+                  type="button"
+                  onClick={() => goToStep(step)}
+                  disabled={!isDone && !isActive}
+                  aria-current={isActive ? "step" : undefined}
+                  aria-label={title}
+                  title={title}
+                  className="flex h-11 w-full items-center"
+                >
+                  <span
+                    className={`h-1.5 w-full rounded-full ${
+                      isActive ? "bg-primary" : isDone ? "bg-primary/50" : "bg-border-strong"
+                    }`}
+                  />
+                </button>
+              </li>
             );
           })}
-        </div>
-      </div>
-
-      {/* Mobile Step Indicator */}
-      <div className="mt-4 flex items-center justify-between sm:hidden">
-        <button
-          onClick={goBack}
-          disabled={currentStepIndex === 0}
-          className="flex items-center gap-1 text-sm text-muted-foreground disabled:opacity-50"
-        >
-          <NavArrow className="size-4" />
-          {tr("הקודם", "Previous")}
-        </button>
-        <span className="text-sm font-medium">
-          {currentStepIndex + 1} / {REGISTRATION_STEPS.length}
-        </span>
-        <div className="w-16" /> {/* Spacer */}
-      </div>
+        </ol>
+      </nav>
 
       {/* Form Card */}
-      <div className="mt-6 rounded-2xl border border-border bg-card p-6 shadow-card sm:p-8">
-        <div className="mb-6 flex items-center gap-3">
-          <div className="flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary">
-            {STEP_ICONS[currentStep]}
-          </div>
-          <div>
-            <h2 className="font-heading text-lg font-bold">{currentStepConfig?.title[lang]}</h2>
-            <p className="text-sm text-muted-foreground">{currentStepConfig?.description[lang]}</p>
-          </div>
+      <div className="sheet-surface mt-2 p-4 sm:p-8">
+        <div className="mb-6">
+          <h2 className="text-xl">{currentStepConfig?.title[lang]}</h2>
+          <p className="text-sm text-muted-foreground">{currentStepConfig?.description[lang]}</p>
         </div>
 
         <div className="space-y-6">
           {/* Step 1: Personal Information */}
           {currentStep === "personal" && (
-            <PersonalStep formData={formData} updateFormData={updateFormData} tr={tr} lang={lang} />
+            <PersonalStep
+              fieldError={fieldError}
+              formData={formData}
+              updateFormData={updateFormData}
+              tr={tr}
+              lang={lang}
+            />
           )}
 
           {/* Step 2: Rotary Membership */}
           {currentStep === "rotary" && (
-            <RotaryStep formData={formData} updateFormData={updateFormData} tr={tr} lang={lang} years={years} />
+            <RotaryStep
+              fieldError={fieldError}
+              formData={formData}
+              updateFormData={updateFormData}
+              tr={tr}
+              lang={lang}
+              years={years}
+            />
           )}
 
           {/* Step 3: Professional Background */}
           {currentStep === "professional" && (
-            <ProfessionalStep formData={formData} updateFormData={updateFormData} tr={tr} lang={lang} />
+            <ProfessionalStep
+              formData={formData}
+              updateFormData={updateFormData}
+              tr={tr}
+              lang={lang}
+            />
           )}
 
           {/* Step 4: Academic Education */}
           {currentStep === "education" && (
-            <EducationStep formData={formData} updateFormData={updateFormData} tr={tr} lang={lang} />
+            <EducationStep
+              formData={formData}
+              updateFormData={updateFormData}
+              tr={tr}
+              lang={lang}
+            />
           )}
 
           {/* Step 5: Military Service */}
@@ -620,7 +609,12 @@ function RegisterPage() {
 
           {/* Step 6: Interests & Activities */}
           {currentStep === "interests" && (
-            <InterestsStep formData={formData} updateFormData={updateFormData} tr={tr} lang={lang} />
+            <InterestsStep
+              formData={formData}
+              updateFormData={updateFormData}
+              tr={tr}
+              lang={lang}
+            />
           )}
 
           {/* Step 7: Spouse/Partner */}
@@ -635,29 +629,32 @@ function RegisterPage() {
 
           {/* Step 9: Review & Submit */}
           {currentStep === "review" && (
-            <ReviewStep formData={formData} updateFormData={updateFormData} tr={tr} lang={lang} goToStep={goToStep} />
+            <ReviewStep
+              formData={formData}
+              updateFormData={updateFormData}
+              tr={tr}
+              lang={lang}
+              goToStep={goToStep}
+            />
           )}
         </div>
 
+        {(fieldError?.field === "dataAccuracy" || fieldError?.field === "privacyNotice") && (
+          <p role="alert" className="mt-6 text-sm font-medium text-destructive">
+            {fieldError.message}
+          </p>
+        )}
+
         {/* Navigation Buttons */}
         <div className="mt-8 flex items-center justify-between gap-4 border-t border-border pt-6">
-          <Button
-            variant="outline"
-            onClick={goBack}
-            disabled={currentStepIndex === 0 || isLoading}
-            className="rounded-xl"
-          >
+          <Button variant="outline" onClick={goBack} disabled={currentStepIndex === 0 || isLoading}>
             {tr("חזרה", "Back")}
           </Button>
-          <Button
-            onClick={handleNext}
-            disabled={isLoading}
-            className="rounded-xl"
-          >
+          <Button onClick={handleNext} disabled={isLoading}>
             {isLoading
               ? tr("שומר...", "Saving...")
               : currentStep === "review"
-                ? tr("סיום והמשך", "Finish & Continue")
+                ? tr("המשך לבחירת סיסמה", "Continue to password")
                 : tr("המשך", "Continue")}
           </Button>
         </div>
@@ -670,41 +667,66 @@ function RegisterPage() {
 // STEP COMPONENTS
 // ============================================================================
 
+type FieldError = { field: string; message: string };
+
 interface StepProps {
+  fieldError?: FieldError | null;
   formData: Partial<RegistrationData>;
   updateFormData: (updates: Partial<RegistrationData>) => void;
   tr: (he: string, en: string) => string;
   lang: "he" | "en";
 }
 
-function PersonalStep({ formData, updateFormData, tr, lang }: StepProps) {
+function PersonalStep({ fieldError, formData, updateFormData, tr, lang }: StepProps) {
   const age = formData.dateOfBirth ? calculateAge(formData.dateOfBirth) : null;
 
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={tr("שם פרטי", "First name")} required>
+        <Field
+          label={tr("שם פרטי", "First name")}
+          required
+          error={fieldError?.field === "firstName" ? fieldError.message : undefined}
+        >
           <input
+            id="firstName"
+            aria-invalid={fieldError?.field === "firstName"}
             className={inputCls}
             value={formData.firstName || ""}
             onChange={(e) => updateFormData({ firstName: e.target.value })}
+            autoComplete="given-name"
             placeholder={tr("לדוגמה: דוד", "e.g. David")}
           />
         </Field>
-        <Field label={tr("שם משפחה", "Last name")} required>
+        <Field
+          label={tr("שם משפחה", "Last name")}
+          required
+          error={fieldError?.field === "lastName" ? fieldError.message : undefined}
+        >
           <input
+            id="lastName"
+            aria-invalid={fieldError?.field === "lastName"}
             className={inputCls}
             value={formData.lastName || ""}
             onChange={(e) => updateFormData({ lastName: e.target.value })}
+            autoComplete="family-name"
             placeholder={tr("לדוגמה: כהן", "e.g. Cohen")}
           />
         </Field>
-        <Field label={tr('דוא"ל', "Email")} required>
+        <Field
+          label={tr('דוא"ל', "Email")}
+          required
+          error={fieldError?.field === "email" ? fieldError.message : undefined}
+        >
           <input
+            id="email"
+            aria-invalid={fieldError?.field === "email"}
             type="email"
             className={inputCls}
             value={formData.email || ""}
             onChange={(e) => updateFormData({ email: e.target.value })}
+            autoComplete="email"
+            dir="ltr"
             placeholder="email@example.com"
           />
         </Field>
@@ -714,6 +736,8 @@ function PersonalStep({ formData, updateFormData, tr, lang }: StepProps) {
             className={inputCls}
             value={formData.phone || ""}
             onChange={(e) => updateFormData({ phone: e.target.value })}
+            autoComplete="tel"
+            dir="ltr"
             placeholder="050-1234567"
           />
         </Field>
@@ -749,9 +773,11 @@ function PersonalStep({ formData, updateFormData, tr, lang }: StepProps) {
           <input
             className={inputCls}
             value={formData.contactInfo?.whatsapp || ""}
-            onChange={(e) => updateFormData({
-              contactInfo: { ...formData.contactInfo, whatsapp: e.target.value },
-            })}
+            onChange={(e) =>
+              updateFormData({
+                contactInfo: { ...formData.contactInfo, whatsapp: e.target.value },
+              })
+            }
             placeholder="050-1234567"
           />
         </Field>
@@ -759,9 +785,11 @@ function PersonalStep({ formData, updateFormData, tr, lang }: StepProps) {
           <input
             className={inputCls}
             value={formData.socialProfiles?.linkedin || ""}
-            onChange={(e) => updateFormData({
-              socialProfiles: { ...formData.socialProfiles, linkedin: e.target.value },
-            })}
+            onChange={(e) =>
+              updateFormData({
+                socialProfiles: { ...formData.socialProfiles, linkedin: e.target.value },
+              })
+            }
             placeholder={tr("קישור לפרופיל או שם משתמש", "Profile URL or username")}
           />
         </Field>
@@ -770,7 +798,14 @@ function PersonalStep({ formData, updateFormData, tr, lang }: StepProps) {
   );
 }
 
-function RotaryStep({ formData, updateFormData, tr, lang, years }: StepProps & { years: number[] }) {
+function RotaryStep({
+  fieldError,
+  formData,
+  updateFormData,
+  tr,
+  lang,
+  years,
+}: StepProps & { years: number[] }) {
   const [positions, setPositions] = useState<RotaryPosition[]>(formData.rotaryPositions || []);
 
   const addPosition = () => {
@@ -794,8 +829,14 @@ function RotaryStep({ formData, updateFormData, tr, lang, years }: StepProps & {
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={tr("מועדון רוטרי", "Rotary Club")} required>
+        <Field
+          label={tr("מועדון רוטרי", "Rotary Club")}
+          required
+          error={fieldError?.field === "clubId" ? fieldError.message : undefined}
+        >
           <select
+            id="clubId"
+            aria-invalid={fieldError?.field === "clubId"}
             className={selectCls}
             value={formData.clubId || ""}
             onChange={(e) => updateFormData({ clubId: e.target.value })}
@@ -808,8 +849,14 @@ function RotaryStep({ formData, updateFormData, tr, lang, years }: StepProps & {
             ))}
           </select>
         </Field>
-        <Field label={tr("שנת הצטרפות לרוטרי", "Year joined Rotary")} required>
+        <Field
+          label={tr("שנת הצטרפות לרוטרי", "Year joined Rotary")}
+          required
+          error={fieldError?.field === "joinYear" ? fieldError.message : undefined}
+        >
           <select
+            id="joinYear"
+            aria-invalid={fieldError?.field === "joinYear"}
             className={selectCls}
             value={formData.joinYear || ""}
             onChange={(e) => updateFormData({ joinYear: e.target.value })}
@@ -826,7 +873,10 @@ function RotaryStep({ formData, updateFormData, tr, lang, years }: StepProps & {
 
       <Field
         label={tr("המועדון לא מופיע?", "Club not listed?")}
-        hint={tr("פרטי המועדון ייבדקו על ידי הנהלת המחוז", "Your club will be reviewed by district")}
+        hint={tr(
+          "פרטי המועדון ייבדקו על ידי הנהלת המחוז",
+          "Your club will be reviewed by district",
+        )}
       >
         <input
           className={inputCls}
@@ -851,15 +901,21 @@ function RotaryStep({ formData, updateFormData, tr, lang, years }: StepProps & {
           {tr("תפקידים ברוטרי", "Rotary Positions")}
         </h3>
         {positions.map((position, index) => (
-          <div key={position.id || index} className="mb-4 rounded-lg border border-border p-4 bg-surface">
+          <div
+            key={position.id || index}
+            className="mb-4 rounded-lg border border-border p-4 bg-surface"
+          >
             <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-semibold">{tr("תפקיד", "Position")} {index + 1}</span>
+              <span className="text-xs font-semibold">
+                {tr("תפקיד", "Position")} {index + 1}
+              </span>
               <button
                 type="button"
                 onClick={() => removePosition(index)}
-                className="text-muted-foreground hover:text-destructive"
+                className="btn-icon hover:text-destructive"
+                aria-label={tr("הסרה", "Remove")}
               >
-                <Trash2 className="size-4" />
+                <Trash2 className="size-5" aria-hidden />
               </button>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -867,7 +923,9 @@ function RotaryStep({ formData, updateFormData, tr, lang, years }: StepProps & {
                 <select
                   className={selectCls}
                   value={position.level || ""}
-                  onChange={(e) => updatePosition(index, { level: e.target.value as RotaryPosition["level"] })}
+                  onChange={(e) =>
+                    updatePosition(index, { level: e.target.value as RotaryPosition["level"] })
+                  }
                 >
                   {rotaryPositionLevelOptions.map((level) => (
                     <option key={level} value={level}>
@@ -905,11 +963,7 @@ function RotaryStep({ formData, updateFormData, tr, lang, years }: StepProps & {
             </div>
           </div>
         ))}
-        <button
-          type="button"
-          onClick={addPosition}
-          className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm font-semibold hover:bg-secondary"
-        >
+        <button type="button" onClick={addPosition} className="btn btn-secondary">
           <Plus className="size-4" />
           {tr("הוספת תפקיד", "Add Position")}
         </button>
@@ -920,7 +974,7 @@ function RotaryStep({ formData, updateFormData, tr, lang, years }: StepProps & {
 
 function ProfessionalStep({ formData, updateFormData, tr, lang }: StepProps) {
   const [employmentHistory, setEmploymentHistory] = useState<EmploymentRecord[]>(
-    formData.employmentHistory || []
+    formData.employmentHistory || [],
   );
 
   const addEmployment = () => {
@@ -947,7 +1001,11 @@ function ProfessionalStep({ formData, updateFormData, tr, lang }: StepProps) {
         <select
           className={selectCls}
           value={formData.employmentStatus || ""}
-          onChange={(e) => updateFormData({ employmentStatus: e.target.value as RegistrationData["employmentStatus"] })}
+          onChange={(e) =>
+            updateFormData({
+              employmentStatus: e.target.value as RegistrationData["employmentStatus"],
+            })
+          }
         >
           <option value="">{tr("בחרו סטטוס", "Select status")}</option>
           {employmentStatusOptions.map((status) => (
@@ -971,7 +1029,8 @@ function ProfessionalStep({ formData, updateFormData, tr, lang }: StepProps) {
       )}
 
       {/* Current Employment */}
-      {(formData.employmentStatus === "employed" || formData.employmentStatus === "self_employed") && (
+      {(formData.employmentStatus === "employed" ||
+        formData.employmentStatus === "self_employed") && (
         <div className="rounded-lg border border-border p-4 bg-surface">
           <h3 className="font-heading text-sm font-bold mb-4">
             {tr("עבודה נוכחית", "Current Employment")}
@@ -981,27 +1040,33 @@ function ProfessionalStep({ formData, updateFormData, tr, lang }: StepProps) {
               <input
                 className={inputCls}
                 value={formData.currentEmployment?.employer || ""}
-                onChange={(e) => updateFormData({
-                  currentEmployment: { ...formData.currentEmployment, employer: e.target.value },
-                })}
+                onChange={(e) =>
+                  updateFormData({
+                    currentEmployment: { ...formData.currentEmployment, employer: e.target.value },
+                  })
+                }
               />
             </Field>
             <Field label={tr("תפקיד", "Role")}>
               <input
                 className={inputCls}
                 value={formData.currentEmployment?.role || ""}
-                onChange={(e) => updateFormData({
-                  currentEmployment: { ...formData.currentEmployment, role: e.target.value },
-                })}
+                onChange={(e) =>
+                  updateFormData({
+                    currentEmployment: { ...formData.currentEmployment, role: e.target.value },
+                  })
+                }
               />
             </Field>
             <Field label={tr("תעשייה / תחום", "Industry")}>
               <input
                 className={inputCls}
                 value={formData.currentEmployment?.industry || ""}
-                onChange={(e) => updateFormData({
-                  currentEmployment: { ...formData.currentEmployment, industry: e.target.value },
-                })}
+                onChange={(e) =>
+                  updateFormData({
+                    currentEmployment: { ...formData.currentEmployment, industry: e.target.value },
+                  })
+                }
                 placeholder={tr("לדוגמה: טכנולוגיה, רפואה", "e.g. Technology, Healthcare")}
               />
             </Field>
@@ -1010,9 +1075,11 @@ function ProfessionalStep({ formData, updateFormData, tr, lang }: StepProps) {
                 type="number"
                 className={inputCls}
                 value={formData.currentEmployment?.fromYear || ""}
-                onChange={(e) => updateFormData({
-                  currentEmployment: { ...formData.currentEmployment, fromYear: e.target.value },
-                })}
+                onChange={(e) =>
+                  updateFormData({
+                    currentEmployment: { ...formData.currentEmployment, fromYear: e.target.value },
+                  })
+                }
               />
             </Field>
           </div>
@@ -1025,15 +1092,21 @@ function ProfessionalStep({ formData, updateFormData, tr, lang }: StepProps) {
           {tr("היסטוריית תעסוקה", "Employment History")}
         </h3>
         {employmentHistory.map((record, index) => (
-          <div key={record.id || index} className="mb-4 rounded-lg border border-border p-4 bg-surface">
+          <div
+            key={record.id || index}
+            className="mb-4 rounded-lg border border-border p-4 bg-surface"
+          >
             <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-semibold">{tr("משרה קודמת", "Previous Position")} {index + 1}</span>
+              <span className="text-xs font-semibold">
+                {tr("משרה קודמת", "Previous Position")} {index + 1}
+              </span>
               <button
                 type="button"
                 onClick={() => removeEmployment(index)}
-                className="text-muted-foreground hover:text-destructive"
+                className="btn-icon hover:text-destructive"
+                aria-label={tr("הסרה", "Remove")}
               >
-                <Trash2 className="size-4" />
+                <Trash2 className="size-5" aria-hidden />
               </button>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -1070,11 +1143,7 @@ function ProfessionalStep({ formData, updateFormData, tr, lang }: StepProps) {
             </div>
           </div>
         ))}
-        <button
-          type="button"
-          onClick={addEmployment}
-          className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm font-semibold hover:bg-secondary"
-        >
+        <button type="button" onClick={addEmployment} className="btn btn-secondary">
           <Plus className="size-4" />
           {tr("הוספת משרה קודמת", "Add Previous Position")}
         </button>
@@ -1085,7 +1154,7 @@ function ProfessionalStep({ formData, updateFormData, tr, lang }: StepProps) {
 
 function EducationStep({ formData, updateFormData, tr, lang }: StepProps) {
   const [educationHistory, setEducationHistory] = useState<EducationRecord[]>(
-    formData.educationHistory || []
+    formData.educationHistory || [],
   );
 
   const addEducation = () => {
@@ -1114,7 +1183,10 @@ function EducationStep({ formData, updateFormData, tr, lang }: StepProps) {
           checked={formData.hasHigherEducation || false}
           onCheckedChange={(checked) => updateFormData({ hasHigherEducation: checked === true })}
         />
-        <label htmlFor="hasHigherEducation" className="text-sm font-medium cursor-pointer">
+        <label
+          htmlFor="hasHigherEducation"
+          className="text-sm font-medium cursor-pointer flex min-h-11 items-center"
+        >
           {tr("יש לי השכלה אקדמית / מקצועית", "I have academic / professional education")}
         </label>
       </div>
@@ -1122,15 +1194,21 @@ function EducationStep({ formData, updateFormData, tr, lang }: StepProps) {
       {formData.hasHigherEducation && (
         <>
           {educationHistory.map((record, index) => (
-            <div key={record.id || index} className="mb-4 rounded-lg border border-border p-4 bg-surface">
+            <div
+              key={record.id || index}
+              className="mb-4 rounded-lg border border-border p-4 bg-surface"
+            >
               <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold">{tr("תואר", "Degree")} {index + 1}</span>
+                <span className="text-xs font-semibold">
+                  {tr("תואר", "Degree")} {index + 1}
+                </span>
                 <button
                   type="button"
                   onClick={() => removeEducation(index)}
-                  className="text-muted-foreground hover:text-destructive"
+                  className="btn-icon hover:text-destructive"
+                  aria-label={tr("הסרה", "Remove")}
                 >
-                  <Trash2 className="size-4" />
+                  <Trash2 className="size-5" aria-hidden />
                 </button>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -1138,7 +1216,9 @@ function EducationStep({ formData, updateFormData, tr, lang }: StepProps) {
                   <select
                     className={selectCls}
                     value={record.level || ""}
-                    onChange={(e) => updateEducation(index, { level: e.target.value as EducationRecord["level"] })}
+                    onChange={(e) =>
+                      updateEducation(index, { level: e.target.value as EducationRecord["level"] })
+                    }
                   >
                     <option value="">{tr("בחרו סוג", "Select type")}</option>
                     {educationLevelOptions.map((level) => (
@@ -1175,11 +1255,7 @@ function EducationStep({ formData, updateFormData, tr, lang }: StepProps) {
               </div>
             </div>
           ))}
-          <button
-            type="button"
-            onClick={addEducation}
-            className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm font-semibold hover:bg-secondary"
-          >
+          <button type="button" onClick={addEducation} className="btn btn-secondary">
             <Plus className="size-4" />
             {tr("הוספת תואר", "Add Degree")}
           </button>
@@ -1196,13 +1272,15 @@ function MilitaryStep({ formData, updateFormData, tr, lang }: StepProps) {
         <select
           className={selectCls}
           value={formData.military?.framework || ""}
-          onChange={(e) => updateFormData({
-            military: {
-              ...formData.military,
-              framework: e.target.value as RegistrationData["military"]["framework"],
-              served: e.target.value !== "none" && e.target.value !== "",
-            },
-          })}
+          onChange={(e) =>
+            updateFormData({
+              military: {
+                ...formData.military,
+                framework: e.target.value as RegistrationData["military"]["framework"],
+                served: e.target.value !== "none" && e.target.value !== "",
+              },
+            })
+          }
         >
           <option value="">{tr("בחרו מסגרת", "Select framework")}</option>
           {militaryFrameworkOptions.map((framework) => (
@@ -1219,9 +1297,11 @@ function MilitaryStep({ formData, updateFormData, tr, lang }: StepProps) {
             <input
               className={inputCls}
               value={formData.military?.unit || ""}
-              onChange={(e) => updateFormData({
-                military: { ...formData.military, unit: e.target.value },
-              })}
+              onChange={(e) =>
+                updateFormData({
+                  military: { ...formData.military, unit: e.target.value },
+                })
+              }
               placeholder={tr("לדוגמה: חיל האוויר", "e.g. Air Force")}
             />
           </Field>
@@ -1229,18 +1309,22 @@ function MilitaryStep({ formData, updateFormData, tr, lang }: StepProps) {
             <input
               className={inputCls}
               value={formData.military?.role || ""}
-              onChange={(e) => updateFormData({
-                military: { ...formData.military, role: e.target.value },
-              })}
+              onChange={(e) =>
+                updateFormData({
+                  military: { ...formData.military, role: e.target.value },
+                })
+              }
             />
           </Field>
           <Field label={tr("דרגת שחרור", "Discharge Rank")}>
             <input
               className={inputCls}
               value={formData.military?.dischargeRank || ""}
-              onChange={(e) => updateFormData({
-                military: { ...formData.military, dischargeRank: e.target.value },
-              })}
+              onChange={(e) =>
+                updateFormData({
+                  military: { ...formData.military, dischargeRank: e.target.value },
+                })
+              }
               placeholder={tr("לדוגמה: סרן", "e.g. Captain")}
             />
           </Field>
@@ -1249,19 +1333,26 @@ function MilitaryStep({ formData, updateFormData, tr, lang }: StepProps) {
               type="number"
               className={inputCls}
               value={formData.military?.dischargeYear || ""}
-              onChange={(e) => updateFormData({
-                military: { ...formData.military, dischargeYear: e.target.value },
-              })}
+              onChange={(e) =>
+                updateFormData({
+                  military: { ...formData.military, dischargeYear: e.target.value },
+                })
+              }
             />
           </Field>
           <Field label={tr("ניסיון פיקודי", "Command Experience")}>
             <textarea
-              className="bg-card focus:border-primary w-full rounded-xl border border-border p-3 text-sm outline-none min-h-[80px]"
+              className="field h-auto min-h-24 py-2.5"
               value={formData.military?.commandExperience || ""}
-              onChange={(e) => updateFormData({
-                military: { ...formData.military, commandExperience: e.target.value },
-              })}
-              placeholder={tr("תאר/י ניסיון פיקודי אם רלוונטי", "Describe command experience if relevant")}
+              onChange={(e) =>
+                updateFormData({
+                  military: { ...formData.military, commandExperience: e.target.value },
+                })
+              }
+              placeholder={tr(
+                "תאר/י ניסיון פיקודי אם רלוונטי",
+                "Describe command experience if relevant",
+              )}
             />
           </Field>
         </div>
@@ -1275,9 +1366,9 @@ function InterestsStep({ formData, updateFormData, tr, lang }: StepProps) {
 
   const toggleCategory = (category: string) => {
     const current = formData.interests?.categories || [];
-    const updated = current.includes(category as typeof interestCategoryOptions[number])
+    const updated = current.includes(category as (typeof interestCategoryOptions)[number])
       ? current.filter((c) => c !== category)
-      : [...current, category as typeof interestCategoryOptions[number]];
+      : [...current, category as (typeof interestCategoryOptions)[number]];
     updateFormData({
       interests: { ...formData.interests, categories: updated },
     });
@@ -1286,19 +1377,20 @@ function InterestsStep({ formData, updateFormData, tr, lang }: StepProps) {
   return (
     <>
       <div>
-        <label className="text-xs font-medium text-muted-foreground mb-3 block">
-          {tr("תחומי עניין (בחרו כמה שתרצו)", "Areas of Interest (select as many as you like)")}
-        </label>
-        <div className="flex flex-wrap gap-2">
+        <p id="interests-label" className="field-label mb-3">
+          {tr("תחומי עניין (בחרו כמה שתרצו)", "Areas of interest (select as many as you like)")}
+        </p>
+        <div className="flex flex-wrap gap-2" role="group" aria-labelledby="interests-label">
           {interestCategoryOptions.map((category) => (
             <button
               key={category}
               type="button"
               onClick={() => toggleCategory(category)}
-              className={`rounded-full px-4 py-2 text-sm font-medium transition-all ${
+              aria-pressed={selectedCategories.includes(category)}
+              className={`min-h-11 rounded-md border px-4 text-sm font-medium transition-colors ${
                 selectedCategories.includes(category)
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-secondary text-foreground hover:bg-secondary/80"
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border-strong bg-card hover:bg-secondary"
               }`}
             >
               {INTEREST_CATEGORY_LABELS[category]?.[lang] || category}
@@ -1311,13 +1403,21 @@ function InterestsStep({ formData, updateFormData, tr, lang }: StepProps) {
         <input
           className={inputCls}
           value={formData.interests?.hobbies?.join(", ") || ""}
-          onChange={(e) => updateFormData({
-            interests: {
-              ...formData.interests,
-              hobbies: e.target.value.split(",").map((h) => h.trim()).filter(Boolean),
-            },
-          })}
-          placeholder={tr("הפרידו בפסיקים: טניס, קריאה, בישול", "Separate with commas: tennis, reading, cooking")}
+          onChange={(e) =>
+            updateFormData({
+              interests: {
+                ...formData.interests,
+                hobbies: e.target.value
+                  .split(",")
+                  .map((h) => h.trim())
+                  .filter(Boolean),
+              },
+            })
+          }
+          placeholder={tr(
+            "הפרידו בפסיקים: טניס, קריאה, בישול",
+            "Separate with commas: tennis, reading, cooking",
+          )}
         />
       </Field>
 
@@ -1325,24 +1425,34 @@ function InterestsStep({ formData, updateFormData, tr, lang }: StepProps) {
         <input
           className={inputCls}
           value={formData.interests?.expertise?.join(", ") || ""}
-          onChange={(e) => updateFormData({
-            interests: {
-              ...formData.interests,
-              expertise: e.target.value.split(",").map((h) => h.trim()).filter(Boolean),
-            },
-          })}
+          onChange={(e) =>
+            updateFormData({
+              interests: {
+                ...formData.interests,
+                expertise: e.target.value
+                  .split(",")
+                  .map((h) => h.trim())
+                  .filter(Boolean),
+              },
+            })
+          }
           placeholder={tr("תחומים שבהם תוכל/י לסייע לאחרים", "Areas where you can help others")}
         />
       </Field>
 
       <Field label={tr("פעילות התנדבותית", "Volunteering Activities")}>
         <textarea
-          className="bg-card focus:border-primary w-full rounded-xl border border-border p-3 text-sm outline-none min-h-[80px]"
+          className="field h-auto min-h-24 py-2.5"
           value={formData.interests?.volunteering || ""}
-          onChange={(e) => updateFormData({
-            interests: { ...formData.interests, volunteering: e.target.value },
-          })}
-          placeholder={tr("תאר/י פעילות התנדבותית נוכחית או קודמת", "Describe current or past volunteering")}
+          onChange={(e) =>
+            updateFormData({
+              interests: { ...formData.interests, volunteering: e.target.value },
+            })
+          }
+          placeholder={tr(
+            "תאר/י פעילות התנדבותית נוכחית או קודמת",
+            "Describe current or past volunteering",
+          )}
         />
       </Field>
     </>
@@ -1358,7 +1468,10 @@ function SpouseStep({ formData, updateFormData, tr, lang }: StepProps) {
           checked={formData.hasSpouse || false}
           onCheckedChange={(checked) => updateFormData({ hasSpouse: checked === true })}
         />
-        <label htmlFor="hasSpouse" className="text-sm font-medium cursor-pointer">
+        <label
+          htmlFor="hasSpouse"
+          className="text-sm font-medium cursor-pointer flex min-h-11 items-center"
+        >
           {tr("יש לי בן/בת זוג", "I have a spouse/partner")}
         </label>
       </div>
@@ -1370,27 +1483,33 @@ function SpouseStep({ formData, updateFormData, tr, lang }: StepProps) {
               <input
                 className={inputCls}
                 value={formData.spouse?.firstName || ""}
-                onChange={(e) => updateFormData({
-                  spouse: { ...formData.spouse, firstName: e.target.value },
-                })}
+                onChange={(e) =>
+                  updateFormData({
+                    spouse: { ...formData.spouse, firstName: e.target.value },
+                  })
+                }
               />
             </Field>
             <Field label={tr("שם משפחה", "Last Name")}>
               <input
                 className={inputCls}
                 value={formData.spouse?.lastName || ""}
-                onChange={(e) => updateFormData({
-                  spouse: { ...formData.spouse, lastName: e.target.value },
-                })}
+                onChange={(e) =>
+                  updateFormData({
+                    spouse: { ...formData.spouse, lastName: e.target.value },
+                  })
+                }
               />
             </Field>
             <Field label={tr("מקצוע", "Profession")}>
               <input
                 className={inputCls}
                 value={formData.spouse?.profession || ""}
-                onChange={(e) => updateFormData({
-                  spouse: { ...formData.spouse, profession: e.target.value },
-                })}
+                onChange={(e) =>
+                  updateFormData({
+                    spouse: { ...formData.spouse, profession: e.target.value },
+                  })
+                }
               />
             </Field>
             <Field label={tr("שנת לידה", "Birth Year")}>
@@ -1398,9 +1517,11 @@ function SpouseStep({ formData, updateFormData, tr, lang }: StepProps) {
                 type="number"
                 className={inputCls}
                 value={formData.spouse?.birthYear || ""}
-                onChange={(e) => updateFormData({
-                  spouse: { ...formData.spouse, birthYear: e.target.value },
-                })}
+                onChange={(e) =>
+                  updateFormData({
+                    spouse: { ...formData.spouse, birthYear: e.target.value },
+                  })
+                }
               />
             </Field>
           </div>
@@ -1413,24 +1534,28 @@ function SpouseStep({ formData, updateFormData, tr, lang }: StepProps) {
               <input
                 className={inputCls}
                 value={formData.spouse?.employment?.employer || ""}
-                onChange={(e) => updateFormData({
-                  spouse: {
-                    ...formData.spouse,
-                    employment: { ...formData.spouse?.employment, employer: e.target.value },
-                  },
-                })}
+                onChange={(e) =>
+                  updateFormData({
+                    spouse: {
+                      ...formData.spouse,
+                      employment: { ...formData.spouse?.employment, employer: e.target.value },
+                    },
+                  })
+                }
               />
             </Field>
             <Field label={tr("תפקיד", "Role")}>
               <input
                 className={inputCls}
                 value={formData.spouse?.employment?.role || ""}
-                onChange={(e) => updateFormData({
-                  spouse: {
-                    ...formData.spouse,
-                    employment: { ...formData.spouse?.employment, role: e.target.value },
-                  },
-                })}
+                onChange={(e) =>
+                  updateFormData({
+                    spouse: {
+                      ...formData.spouse,
+                      employment: { ...formData.spouse?.employment, role: e.target.value },
+                    },
+                  })
+                }
               />
             </Field>
           </div>
@@ -1443,24 +1568,28 @@ function SpouseStep({ formData, updateFormData, tr, lang }: StepProps) {
               <input
                 className={inputCls}
                 value={formData.spouse?.education?.degree || ""}
-                onChange={(e) => updateFormData({
-                  spouse: {
-                    ...formData.spouse,
-                    education: { ...formData.spouse?.education, degree: e.target.value },
-                  },
-                })}
+                onChange={(e) =>
+                  updateFormData({
+                    spouse: {
+                      ...formData.spouse,
+                      education: { ...formData.spouse?.education, degree: e.target.value },
+                    },
+                  })
+                }
               />
             </Field>
             <Field label={tr("מוסד לימודים", "Institution")}>
               <input
                 className={inputCls}
                 value={formData.spouse?.education?.institution || ""}
-                onChange={(e) => updateFormData({
-                  spouse: {
-                    ...formData.spouse,
-                    education: { ...formData.spouse?.education, institution: e.target.value },
-                  },
-                })}
+                onChange={(e) =>
+                  updateFormData({
+                    spouse: {
+                      ...formData.spouse,
+                      education: { ...formData.spouse?.education, institution: e.target.value },
+                    },
+                  })
+                }
               />
             </Field>
           </div>
@@ -1476,7 +1605,11 @@ function ChildrenStep({ formData, updateFormData, tr, lang }: StepProps) {
   const addChild = () => {
     const newChild: Child = { id: generateId() };
     setChildren([...children, newChild]);
-    updateFormData({ children: [...children, newChild], hasChildren: true, hasEligibleChildren: true });
+    updateFormData({
+      children: [...children, newChild],
+      hasChildren: true,
+      hasEligibleChildren: true,
+    });
   };
 
   const updateChild = (index: number, updates: Partial<Child>) => {
@@ -1501,7 +1634,7 @@ function ChildrenStep({ formData, updateFormData, tr, lang }: StepProps) {
         <p className="text-sm text-amber-800 dark:text-amber-200">
           {tr(
             `מטעמי פרטיות והגנה, ניתן להזין פרטים רק לגבי ילדים בני ${MIN_CHILD_AGE} ומעלה.`,
-            `For privacy and safeguarding reasons, you can only enter details for children aged ${MIN_CHILD_AGE} and above.`
+            `For privacy and safeguarding reasons, you can only enter details for children aged ${MIN_CHILD_AGE} and above.`,
           )}
         </p>
       </div>
@@ -1511,30 +1644,45 @@ function ChildrenStep({ formData, updateFormData, tr, lang }: StepProps) {
           id="hasEligibleChildren"
           checked={formData.hasEligibleChildren || false}
           onCheckedChange={(checked) => {
-            updateFormData({ hasEligibleChildren: checked === true, hasChildren: checked === true });
+            updateFormData({
+              hasEligibleChildren: checked === true,
+              hasChildren: checked === true,
+            });
             if (!checked) {
               setChildren([]);
               updateFormData({ children: [] });
             }
           }}
         />
-        <label htmlFor="hasEligibleChildren" className="text-sm font-medium cursor-pointer">
-          {tr(`יש לי ילדים בני ${MIN_CHILD_AGE} ומעלה`, `I have children aged ${MIN_CHILD_AGE} or above`)}
+        <label
+          htmlFor="hasEligibleChildren"
+          className="text-sm font-medium cursor-pointer flex min-h-11 items-center"
+        >
+          {tr(
+            `יש לי ילדים בני ${MIN_CHILD_AGE} ומעלה`,
+            `I have children aged ${MIN_CHILD_AGE} or above`,
+          )}
         </label>
       </div>
 
       {formData.hasEligibleChildren && (
         <>
           {children.map((child, index) => (
-            <div key={child.id || index} className="mb-4 rounded-lg border border-border p-4 bg-surface">
+            <div
+              key={child.id || index}
+              className="mb-4 rounded-lg border border-border p-4 bg-surface"
+            >
               <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold">{tr("ילד/ה", "Child")} {index + 1}</span>
+                <span className="text-xs font-semibold">
+                  {tr("ילד/ה", "Child")} {index + 1}
+                </span>
                 <button
                   type="button"
                   onClick={() => removeChild(index)}
-                  className="text-muted-foreground hover:text-destructive"
+                  className="btn-icon hover:text-destructive"
+                  aria-label={tr("הסרה", "Remove")}
                 >
-                  <Trash2 className="size-4" />
+                  <Trash2 className="size-5" aria-hidden />
                 </button>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -1554,10 +1702,12 @@ function ChildrenStep({ formData, updateFormData, tr, lang }: StepProps) {
                       const year = e.target.value;
                       const age = year ? new Date().getFullYear() - parseInt(year, 10) : undefined;
                       if (age !== undefined && age < MIN_CHILD_AGE) {
-                        toast.error(tr(
-                          `ניתן להזין רק ילדים בני ${MIN_CHILD_AGE} ומעלה`,
-                          `Only children aged ${MIN_CHILD_AGE} or above can be entered`
-                        ));
+                        toast.error(
+                          tr(
+                            `ניתן להזין רק ילדים בני ${MIN_CHILD_AGE} ומעלה`,
+                            `Only children aged ${MIN_CHILD_AGE} or above can be entered`,
+                          ),
+                        );
                         return;
                       }
                       updateChild(index, { birthYear: year, age });
@@ -1575,19 +1725,17 @@ function ChildrenStep({ formData, updateFormData, tr, lang }: StepProps) {
                   <input
                     className={inputCls}
                     value={child.employment?.employer || ""}
-                    onChange={(e) => updateChild(index, {
-                      employment: { ...child.employment, employer: e.target.value },
-                    })}
+                    onChange={(e) =>
+                      updateChild(index, {
+                        employment: { ...child.employment, employer: e.target.value },
+                      })
+                    }
                   />
                 </Field>
               </div>
             </div>
           ))}
-          <button
-            type="button"
-            onClick={addChild}
-            className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm font-semibold hover:bg-secondary"
-          >
+          <button type="button" onClick={addChild} className="btn btn-secondary">
             <Plus className="size-4" />
             {tr("הוספת ילד/ה", "Add Child")}
           </button>
@@ -1597,13 +1745,22 @@ function ChildrenStep({ formData, updateFormData, tr, lang }: StepProps) {
   );
 }
 
-function ReviewStep({ formData, updateFormData, tr, lang, goToStep }: StepProps & { goToStep: (step: RegistrationStep) => void }) {
+function ReviewStep({
+  formData,
+  updateFormData,
+  tr,
+  lang,
+  goToStep,
+}: StepProps & { goToStep: (step: RegistrationStep) => void }) {
   const sections = [
     {
       step: "personal" as RegistrationStep,
       title: tr("פרטים אישיים", "Personal Information"),
       items: [
-        { label: tr("שם", "Name"), value: `${formData.firstName || ""} ${formData.lastName || ""}`.trim() },
+        {
+          label: tr("שם", "Name"),
+          value: `${formData.firstName || ""} ${formData.lastName || ""}`.trim(),
+        },
         { label: tr("דוא״ל", "Email"), value: formData.email },
         { label: tr("טלפון", "Phone"), value: formData.phone },
         { label: tr("עיר", "City"), value: formData.city },
@@ -1615,31 +1772,51 @@ function ReviewStep({ formData, updateFormData, tr, lang, goToStep }: StepProps 
       items: [
         { label: tr("מועדון", "Club"), value: formData.customClub || formData.clubId },
         { label: tr("שנת הצטרפות", "Join Year"), value: formData.joinYear },
-        { label: tr("תפקידים", "Positions"), value: formData.rotaryPositions?.map((p) => p.title).filter(Boolean).join(", ") },
+        {
+          label: tr("תפקידים", "Positions"),
+          value: formData.rotaryPositions
+            ?.map((p) => p.title)
+            .filter(Boolean)
+            .join(", "),
+        },
       ].filter((item) => item.value),
     },
     {
       step: "professional" as RegistrationStep,
       title: tr("רקע מקצועי", "Professional Background"),
       items: [
-        { label: tr("סטטוס", "Status"), value: formData.employmentStatus ? EMPLOYMENT_STATUS_LABELS[formData.employmentStatus]?.[lang] : undefined },
-        { label: tr("עבודה נוכחית", "Current Work"), value: formData.currentEmployment?.employer ? `${formData.currentEmployment.role || ""} · ${formData.currentEmployment.employer}` : undefined },
+        {
+          label: tr("סטטוס", "Status"),
+          value: formData.employmentStatus
+            ? EMPLOYMENT_STATUS_LABELS[formData.employmentStatus]?.[lang]
+            : undefined,
+        },
+        {
+          label: tr("עבודה נוכחית", "Current Work"),
+          value: formData.currentEmployment?.employer
+            ? `${formData.currentEmployment.role || ""}, ${formData.currentEmployment.employer}`
+            : undefined,
+        },
       ].filter((item) => item.value),
     },
     {
       step: "education" as RegistrationStep,
       title: tr("השכלה", "Education"),
-      items: formData.educationHistory?.map((edu) => ({
-        label: EDUCATION_LEVEL_LABELS[edu.level || "other"]?.[lang] || tr("תואר", "Degree"),
-        value: [edu.fieldOfStudy, edu.institution, edu.graduationYear].filter(Boolean).join(" · "),
-      })) || [],
+      items:
+        formData.educationHistory?.map((edu) => ({
+          label: EDUCATION_LEVEL_LABELS[edu.level || "other"]?.[lang] || tr("תואר", "Degree"),
+          value: [edu.fieldOfStudy, edu.institution, edu.graduationYear].filter(Boolean).join(", "),
+        })) || [],
     },
     {
       step: "military" as RegistrationStep,
       title: tr("שירות צבאי", "Military Service"),
       items: formData.military?.served
         ? [
-            { label: tr("מסגרת", "Framework"), value: MILITARY_FRAMEWORK_LABELS[formData.military.framework || ""]?.[lang] },
+            {
+              label: tr("מסגרת", "Framework"),
+              value: MILITARY_FRAMEWORK_LABELS[formData.military.framework || ""]?.[lang],
+            },
             { label: tr("יחידה", "Unit"), value: formData.military.unit },
             { label: tr("דרגה", "Rank"), value: formData.military.dischargeRank },
           ].filter((item) => item.value)
@@ -1649,29 +1826,42 @@ function ReviewStep({ formData, updateFormData, tr, lang, goToStep }: StepProps 
       step: "interests" as RegistrationStep,
       title: tr("תחומי עניין", "Interests"),
       items: [
-        { label: tr("תחומים", "Areas"), value: formData.interests?.categories?.map((c) => INTEREST_CATEGORY_LABELS[c]?.[lang]).join(", ") },
+        {
+          label: tr("תחומים", "Areas"),
+          value: formData.interests?.categories
+            ?.map((c) => INTEREST_CATEGORY_LABELS[c]?.[lang])
+            .join(", "),
+        },
         { label: tr("תחביבים", "Hobbies"), value: formData.interests?.hobbies?.join(", ") },
       ].filter((item) => item.value),
     },
     {
       step: "spouse" as RegistrationStep,
       title: tr("בן/בת זוג", "Spouse"),
-      items: formData.hasSpouse && formData.spouse
-        ? [
-            { label: tr("שם", "Name"), value: `${formData.spouse.firstName || ""} ${formData.spouse.lastName || ""}`.trim() },
-            { label: tr("מקצוע", "Profession"), value: formData.spouse.profession },
-          ].filter((item) => item.value)
-        : [{ label: "", value: tr("אין בן/בת זוג", "No spouse") }],
+      items:
+        formData.hasSpouse && formData.spouse
+          ? [
+              {
+                label: tr("שם", "Name"),
+                value:
+                  `${formData.spouse.firstName || ""} ${formData.spouse.lastName || ""}`.trim(),
+              },
+              { label: tr("מקצוע", "Profession"), value: formData.spouse.profession },
+            ].filter((item) => item.value)
+          : [{ label: "", value: tr("אין בן/בת זוג", "No spouse") }],
     },
     {
       step: "children" as RegistrationStep,
       title: tr("ילדים", "Children"),
-      items: formData.hasEligibleChildren && formData.children?.length
-        ? formData.children.map((child) => ({
-            label: child.firstName || tr("ילד/ה", "Child"),
-            value: [child.profession, child.employment?.employer].filter(Boolean).join(" · ") || tr("לא צוין", "Not specified"),
-          }))
-        : [{ label: "", value: tr("אין ילדים בני 28+", "No children 28+") }],
+      items:
+        formData.hasEligibleChildren && formData.children?.length
+          ? formData.children.map((child) => ({
+              label: child.firstName || tr("ילד/ה", "Child"),
+              value:
+                [child.profession, child.employment?.employer].filter(Boolean).join(", ") ||
+                tr("לא צוין", "Not specified"),
+            }))
+          : [{ label: "", value: tr("אין ילדים בני 28+", "No children 28+") }],
     },
   ];
 
@@ -1680,7 +1870,7 @@ function ReviewStep({ formData, updateFormData, tr, lang, goToStep }: StepProps 
       <p className="text-sm text-muted-foreground mb-6">
         {tr(
           "סקרו את הפרטים שהזנתם ואשרו שהם נכונים לפני סיום ההרשמה.",
-          "Review the information you've entered and confirm it's correct before completing registration."
+          "Review the information you've entered and confirm it's correct before completing registration.",
         )}
       </p>
 
@@ -1691,20 +1881,23 @@ function ReviewStep({ formData, updateFormData, tr, lang, goToStep }: StepProps 
             <button
               type="button"
               onClick={() => goToStep(section.step)}
-              className="text-xs text-primary hover:underline"
+              aria-label={`${tr("עריכה", "Edit")}: ${section.title}`}
+              className="text-link -my-2 text-sm"
             >
               {tr("עריכה", "Edit")}
             </button>
           </div>
           <div className="space-y-1">
             {section.items.map((item, idx) => (
-              <div key={idx} className="flex justify-between text-sm">
+              <div key={idx} className="flex justify-between gap-4 text-sm">
                 {item.label && <span className="text-muted-foreground">{item.label}</span>}
-                <span className={item.label ? "font-medium" : "text-muted-foreground"}>{item.value}</span>
+                <span className={item.label ? "font-medium" : "text-muted-foreground"}>
+                  {item.value}
+                </span>
               </div>
             ))}
             {section.items.length === 0 && (
-              <p className="text-sm text-muted-foreground italic">
+              <p className="text-sm text-muted-foreground">
                 {tr("לא הוזנו פרטים", "No information entered")}
               </p>
             )}
@@ -1722,14 +1915,20 @@ function ReviewStep({ formData, updateFormData, tr, lang, goToStep }: StepProps 
           <Checkbox
             id="dataAccuracy"
             checked={formData.consent?.dataAccuracy || false}
-            onCheckedChange={(checked) => updateFormData({
-              consent: { ...formData.consent, dataAccuracy: checked === true, timestamp: Date.now() },
-            })}
+            onCheckedChange={(checked) =>
+              updateFormData({
+                consent: {
+                  ...formData.consent,
+                  dataAccuracy: checked === true,
+                  timestamp: Date.now(),
+                },
+              })
+            }
           />
-          <label htmlFor="dataAccuracy" className="text-sm cursor-pointer">
+          <label htmlFor="dataAccuracy" className="text-sm cursor-pointer -my-1 py-1">
             {tr(
               "אני מאשר/ת שכל הפרטים שמסרתי נכונים ומדויקים",
-              "I confirm that all information I provided is true and accurate"
+              "I confirm that all information I provided is true and accurate",
             )}
             <span className="text-destructive ms-1">*</span>
           </label>
@@ -1739,14 +1938,20 @@ function ReviewStep({ formData, updateFormData, tr, lang, goToStep }: StepProps 
           <Checkbox
             id="privacyNotice"
             checked={formData.consent?.privacyNotice || false}
-            onCheckedChange={(checked) => updateFormData({
-              consent: { ...formData.consent, privacyNotice: checked === true, timestamp: Date.now() },
-            })}
+            onCheckedChange={(checked) =>
+              updateFormData({
+                consent: {
+                  ...formData.consent,
+                  privacyNotice: checked === true,
+                  timestamp: Date.now(),
+                },
+              })
+            }
           />
-          <label htmlFor="privacyNotice" className="text-sm cursor-pointer">
+          <label htmlFor="privacyNotice" className="text-sm cursor-pointer -my-1 py-1">
             {tr(
               "קראתי ואני מסכים/ה למדיניות הפרטיות ולתנאי השימוש",
-              "I have read and agree to the Privacy Policy and Terms of Use"
+              "I have read and agree to the Privacy Policy and Terms of Use",
             )}
             <span className="text-destructive ms-1">*</span>
           </label>
@@ -1757,14 +1962,20 @@ function ReviewStep({ formData, updateFormData, tr, lang, goToStep }: StepProps 
             <Checkbox
               id="familyDataProcessing"
               checked={formData.consent?.familyDataProcessing || false}
-              onCheckedChange={(checked) => updateFormData({
-                consent: { ...formData.consent, familyDataProcessing: checked === true, timestamp: Date.now() },
-              })}
+              onCheckedChange={(checked) =>
+                updateFormData({
+                  consent: {
+                    ...formData.consent,
+                    familyDataProcessing: checked === true,
+                    timestamp: Date.now(),
+                  },
+                })
+              }
             />
-            <label htmlFor="familyDataProcessing" className="text-sm cursor-pointer">
+            <label htmlFor="familyDataProcessing" className="text-sm cursor-pointer -my-1 py-1">
               {tr(
                 "אני מאשר/ת שקיבלתי הסכמה מבני המשפחה שפרטיהם נמסרו",
-                "I confirm I have obtained consent from family members whose details were provided"
+                "I confirm I have obtained consent from family members whose details were provided",
               )}
             </label>
           </div>
@@ -1774,14 +1985,20 @@ function ReviewStep({ formData, updateFormData, tr, lang, goToStep }: StepProps 
           <Checkbox
             id="marketingCommunications"
             checked={formData.consent?.marketingCommunications || false}
-            onCheckedChange={(checked) => updateFormData({
-              consent: { ...formData.consent, marketingCommunications: checked === true, timestamp: Date.now() },
-            })}
+            onCheckedChange={(checked) =>
+              updateFormData({
+                consent: {
+                  ...formData.consent,
+                  marketingCommunications: checked === true,
+                  timestamp: Date.now(),
+                },
+              })
+            }
           />
-          <label htmlFor="marketingCommunications" className="text-sm cursor-pointer">
+          <label htmlFor="marketingCommunications" className="text-sm cursor-pointer -my-1 py-1">
             {tr(
               "אני מסכים/ה לקבל עדכונים ותקשורת מרוטרי ישראל",
-              "I agree to receive updates and communications from Rotary Israel"
+              "I agree to receive updates and communications from Rotary Israel",
             )}
           </label>
         </div>
