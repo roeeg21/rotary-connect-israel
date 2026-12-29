@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { ContactDialog } from "@/components/ContactDialog";
+import { Shapes } from "@/components/brand/Shapes";
 import { PersonAvatar } from "@/components/PersonAvatar";
 import { getFamilyMembers, getRelationshipLabel } from "@/data/family-members";
 import { memberById } from "@/data/members";
@@ -90,8 +91,9 @@ function ProfilePage() {
       )}
 
       {/* The same name badge as on the lists, full size */}
-      <header className="bg-primary text-primary-foreground mt-3 overflow-hidden rounded-2xl">
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-b border-white/25 px-6 py-4 text-sm font-semibold sm:px-10">
+      <header className="bg-primary text-primary-foreground relative mt-3 overflow-hidden rounded-3xl">
+        <Shapes />
+        <div className="relative flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-b border-white/25 px-6 py-4 text-sm font-semibold sm:px-10">
           <span className="inline-flex items-center gap-2">
             <BadgeCheck className="size-5" aria-hidden />
             <span className="sr-only">{t("verified")}: </span>
@@ -102,10 +104,13 @@ function ProfilePage() {
             {member.city[lang]}
           </span>
         </div>
-        <div className="grid gap-6 p-6 sm:p-10 lg:grid-cols-[1fr_auto] lg:items-end lg:gap-10">
+        <div className="relative grid gap-6 p-6 sm:p-10 lg:grid-cols-[1fr_auto] lg:items-end lg:gap-10">
           <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:gap-8">
             {/* Named so the avatar from the list travels here */}
-            <span className="w-fit shrink-0 rounded-full" style={{ viewTransitionName: "person" }}>
+            <span
+              className="outline-gold m-2 w-fit shrink-0 rounded-full outline-2 outline-offset-6 outline-dashed"
+              style={{ viewTransitionName: "person" }}
+            >
               <PersonAvatar
                 name={name}
                 photo={member.photo}
@@ -179,7 +184,7 @@ function ProfilePage() {
                 {member.helpWith.map((h) => (
                   <li
                     key={h.en}
-                    className="font-heading text-3xl leading-snug font-extrabold tracking-tight sm:text-4xl sm:leading-snug"
+                    className="font-heading text-3xl leading-snug font-semibold tracking-tight sm:text-4xl sm:leading-snug"
                   >
                     {h[lang]}
                   </li>

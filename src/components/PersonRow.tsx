@@ -126,7 +126,7 @@ export function PersonBadge({ member, className }: { member: Member; className?:
     <li
       data-person
       className={cn(
-        "bg-card border-border hover:border-primary relative flex flex-col overflow-hidden rounded-xl border transition-[border-color,transform] duration-150 ease-out has-[a:active]:scale-[0.98]",
+        "bg-card border-border hover:border-primary relative flex flex-col overflow-hidden rounded-3xl border transition-[border-color,transform] duration-150 ease-out has-[a:active]:scale-[0.98]",
         className,
       )}
     >

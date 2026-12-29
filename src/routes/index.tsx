@@ -1,7 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { ArrowRight } from "lucide-react";
+import { useMemo, useState } from "react";
 
-import { PeopleWheel } from "@/components/brand/PeopleWheel";
+import { PeopleWheel, type WheelPerson } from "@/components/brand/PeopleWheel";
+import { Shapes } from "@/components/brand/Shapes";
+import { PersonAvatar } from "@/components/PersonAvatar";
 import { PersonBadge } from "@/components/PersonRow";
 import { SearchField } from "@/components/SearchField";
 import { useInstantMatches } from "@/components/SearchSuggestions";
@@ -9,7 +12,6 @@ import { members, memberById, type Member } from "@/data/members";
 import { useAppState } from "@/lib/app-state";
 import { useI18n } from "@/lib/i18n";
 import { countBy } from "@/lib/network-counts";
-import { useMediaQuery } from "@/lib/use-media-query";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -38,17 +40,27 @@ const SUGGESTIONS: { he: string; en: string }[] = [
   { he: "סייבר", en: "Cybersecurity" },
 ];
 
-const industries = countBy((m) => [m.industry]).slice(0, 12);
+const industries = countBy((m) => [m.industry]).slice(0, 8);
 const newest = members.filter((m) => m.isNew).slice(0, 6);
 
 function Home() {
-  const { t, lang, dir } = useI18n();
+  const { t, lang } = useI18n();
   const { recentlyViewed, isGuest } = useAppState();
   const [typed, setTyped] = useState("");
   const [hinted, setHinted] = useState("");
   const matches = useInstantMatches(hinted || typed);
-  // On a phone the wheel sits below the text, on a wide screen beside it
-  const beside = useMediaQuery("(min-width: 1024px)");
+  const people = useMemo<WheelPerson[]>(
+    () =>
+      matches.map((r) => ({
+        id: r.id,
+        // Relatives open the profile of the member they belong to
+        profileId: r.type === "family" ? (r.primaryMemberId ?? r.id) : r.id,
+        name: r.name,
+        role: r.jobTitle ?? r.profession,
+        city: r.location,
+      })),
+    [matches],
+  );
   const viewed = recentlyViewed
     .map(memberById)
     .filter((m): m is Member => !!m)
@@ -56,16 +68,18 @@ function Home() {
 
   return (
     <>
-      <section className="relative overflow-x-clip">
-        <div className="container-app relative z-10 pt-10 sm:pt-16 lg:flex lg:min-h-[41rem] lg:items-center lg:py-16">
-          <div className="lg:w-[56%]">
+      <section className="bg-primary text-primary-foreground relative">
+        <Shapes />
+        <div className="container-app relative pt-10 sm:pt-14 lg:grid lg:grid-cols-[minmax(0,1fr)_min(36rem,46vw)] lg:items-center lg:gap-12 lg:py-14">
+          {/* Above the wheel, so the suggestions list can cover it */}
+          <div className="relative z-10">
             <h1 className="display">{t("homeQuestion")}</h1>
-            <p className="mt-5 max-w-lg text-lg">{t("homeIntro")}</p>
+            <p className="mt-4 max-w-lg text-lg">{t("homeIntro")}</p>
             <div className="mt-8 max-w-2xl">
               <SearchField onQueryChange={setTyped} />
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-x-5">
-              <span className="text-muted-foreground">{t("try")}:</span>
+              <span>{t("try")}:</span>
               {SUGGESTIONS.map((s) => (
                 <Link
                   key={s.en}
@@ -75,35 +89,37 @@ function Home() {
                   onMouseLeave={() => setHinted("")}
                   onFocus={() => setHinted(s[lang])}
                   onBlur={() => setHinted("")}
-                  className="text-link"
+                  className="inline-flex min-h-11 items-center font-semibold underline decoration-white/40 underline-offset-4 transition-colors duration-150 hover:decoration-white focus-visible:outline-white"
                 >
                   {s[lang]}
                 </Link>
               ))}
             </div>
           </div>
-        </div>
 
-        {/* Phone: the top of the wheel rises under the search. Desktop: it rolls in from the side. */}
-        <div className="pointer-events-none relative mt-8 h-52 overflow-hidden sm:h-72 lg:absolute lg:inset-0 lg:mt-0 lg:h-auto">
-          <PeopleWheel
-            matches={matches}
-            front={beside ? (dir === "rtl" ? 90 : 270) : 0}
-            className="absolute start-1/2 top-2 -ms-[17rem] w-[34rem] sm:-ms-[23rem] sm:w-[46rem] lg:start-[58%] lg:top-1/2 lg:ms-0 lg:w-[50rem] lg:-mt-[25rem]"
-          />
+          {/* Phone: the top half of a large wheel. Wide screens: the whole wheel. */}
+          <div className="relative -mx-5 mt-6 h-[21rem] overflow-hidden sm:-mx-8 sm:h-[25rem] lg:mx-0 lg:mt-0 lg:h-auto lg:overflow-visible">
+            <PeopleWheel
+              matches={people}
+              matchCount={matches.length}
+              hideMatches={isGuest}
+              className="absolute top-0 left-1/2 w-[34rem] -translate-x-1/2 sm:w-[42rem] lg:relative lg:left-0 lg:w-full lg:translate-x-0"
+              detailsClassName="top-[37.5%] sm:top-[36%] lg:top-1/2"
+            />
+          </div>
         </div>
       </section>
 
       {isGuest && (
-        <section className="bg-primary text-primary-foreground">
-          <div className="container-app flex flex-col gap-5 py-8 sm:flex-row sm:items-center sm:justify-between">
+        <section className="bg-sky text-sky-foreground">
+          <div className="container-app flex flex-col gap-4 py-7 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-2xl">{t("guestTitle")}</h2>
               <p className="mt-1">{t("guestOneSearch")}</p>
             </div>
             <Link
               to="/register-form"
-              className="btn btn-gold focus-visible:outline-primary-foreground min-h-12 shrink-0 self-start text-base sm:self-auto"
+              className="btn btn-primary min-h-12 shrink-0 self-start px-7 sm:self-auto"
             >
               {t("createAccount")}
             </Link>
@@ -114,32 +130,7 @@ function Home() {
       <div className="container-app space-y-20 pt-16 lg:space-y-28 lg:pt-24">
         {viewed.length > 0 && <Badges title={t("recentlyViewed")} people={viewed} />}
 
-        {industries.length > 0 && (
-          <section>
-            <div className="flex flex-wrap items-baseline justify-between gap-x-6">
-              <h2 className="text-3xl">{t("browseIndustries")}</h2>
-              <Link to="/network" className="text-link">
-                {t("allCategories")}
-              </Link>
-            </div>
-            <ul className="mt-5 flex flex-wrap gap-x-8 gap-y-1 sm:gap-x-12">
-              {industries.map((item) => (
-                <li key={item.en}>
-                  <Link
-                    to="/search"
-                    search={{ q: item[lang] }}
-                    className="font-heading text-primary hover:text-foreground inline-flex min-h-12 items-start gap-1.5 text-2xl font-extrabold tracking-tight transition-colors duration-150 sm:text-4xl sm:leading-relaxed"
-                  >
-                    {item[lang]}
-                    <span className="text-muted-foreground mt-1 text-sm font-semibold tracking-normal tabular-nums">
-                      {item.count}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        {industries.length > 0 && <Industries />}
 
         {newest.length > 0 ? (
           <Badges title={t("newToNetwork")} people={newest} />
@@ -151,6 +142,85 @@ function Home() {
         )}
       </div>
     </>
+  );
+}
+
+/** Like the causes on rotary.org: a list, with a ringed circle showing the one you point at. */
+function Industries() {
+  const { t, lang } = useI18n();
+  const [current, setCurrent] = useState(0);
+  const shown = industries[current] ?? industries[0];
+
+  return (
+    <section className="lg:grid lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-20">
+      <div>
+        <h2 className="text-3xl sm:text-4xl">{t("browseIndustries")}</h2>
+        <p className="text-muted-foreground mt-3 text-lg">{t("browseIntro")}</p>
+        {shown && (
+          <div
+            className="relative mt-8 hidden size-72 items-center justify-center lg:flex"
+            aria-hidden
+          >
+            <svg className="text-gold absolute inset-0" viewBox="0 0 100 100">
+              <circle
+                cx="50"
+                cy="50"
+                r="49"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="0.9"
+                strokeDasharray="1.8 1.624"
+              />
+            </svg>
+            <div className="bg-primary text-primary-foreground flex size-64 flex-col items-center justify-center gap-4 rounded-full p-8 text-center">
+              <span className="flex -space-x-2">
+                {shown.people.slice(0, 3).map((m) => (
+                  <PersonAvatar
+                    key={m.id}
+                    name={m.name[lang]}
+                    photo={m.photo}
+                    className="text-primary ring-primary bg-white ring-4"
+                  />
+                ))}
+              </span>
+              <span className="font-heading text-xl leading-tight font-semibold">
+                {shown[lang]}
+                <span className="mt-1 block text-base font-normal">
+                  {shown.count === 1 ? t("personCount") : `${shown.count} ${t("peopleCount")}`}
+                </span>
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+      <div className="mt-6 lg:mt-0">
+        <ul className="border-border border-t">
+          {industries.map((item, i) => (
+            <li key={item.en} className="border-border border-b">
+              <Link
+                to="/search"
+                search={{ q: item[lang] }}
+                onMouseEnter={() => setCurrent(i)}
+                onFocus={() => setCurrent(i)}
+                className="group hover:text-primary flex min-h-16 items-center gap-4 py-3 transition-colors duration-150 focus-visible:-outline-offset-2"
+              >
+                <span className="font-heading flex-1 text-xl font-semibold sm:text-2xl">
+                  {item[lang]}
+                </span>
+                <span className="text-muted-foreground tabular-nums">{item.count}</span>
+                <ArrowRight
+                  className="text-primary size-5 transition-transform duration-150 ease-out group-hover:translate-x-1 rtl:-scale-x-100 rtl:group-hover:-translate-x-1"
+                  aria-hidden
+                />
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <Link to="/network" className="btn btn-primary mt-8 min-h-12 px-7">
+          {t("allCategories")}
+        </Link>
+      </div>
+    </section>
   );
 }
 

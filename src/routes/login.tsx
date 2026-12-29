@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, KeyRound, Loader2, Mail } from "lucide-react
 import { useState, useRef, useEffect } from "react";
 
 import { PeopleWheel } from "@/components/brand/PeopleWheel";
+import { Shapes } from "@/components/brand/Shapes";
 import { useAppState } from "@/lib/app-state";
 import { useI18n } from "@/lib/i18n";
 
@@ -453,11 +454,10 @@ function LoginPage() {
         )}
       </div>
       <div className="bg-primary relative hidden overflow-hidden lg:block">
-        <PeopleWheel
-          onBlue
-          front={dir === "rtl" ? 90 : 270}
-          className="absolute start-[12%] top-1/2 w-[48rem] -translate-y-1/2"
-        />
+        <Shapes />
+        <div className="flex h-full items-center justify-center p-10">
+          <PeopleWheel details={false} className="w-full max-w-[36rem]" />
+        </div>
       </div>
     </div>
   );

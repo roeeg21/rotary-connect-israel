@@ -15,7 +15,7 @@ export function useInstantMatches(query: string) {
 }
 
 const item =
-  "data-[selected=true]:bg-secondary flex min-h-12 cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-start outline-none";
+  "data-[selected=true]:bg-secondary flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-start outline-none";
 
 /** Contents of a cmdk list: search for the text, open a person, or repeat a recent search. */
 export function SearchSuggestions({ query, onDone }: { query: string; onDone: () => void }) {

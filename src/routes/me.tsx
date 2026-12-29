@@ -45,7 +45,7 @@ function MePage() {
 
   return (
     <div className="container-app pt-6 lg:pt-10">
-      <header className="bg-primary text-primary-foreground flex flex-wrap items-center gap-5 rounded-2xl p-6 sm:gap-8 sm:p-10">
+      <header className="bg-primary text-primary-foreground flex flex-wrap items-center gap-5 rounded-3xl p-6 sm:gap-8 sm:p-10">
         <PersonAvatar
           name={fullName}
           photo={account.photo}

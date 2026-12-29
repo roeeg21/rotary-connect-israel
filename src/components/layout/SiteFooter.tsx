@@ -6,10 +6,10 @@ import { useI18n } from "@/lib/i18n";
 export function SiteFooter() {
   const { t } = useI18n();
   return (
-    <footer className="bg-primary text-primary-foreground mt-24">
+    <footer className="bg-navy text-white mt-24">
       <div className="container-app py-12 lg:py-16">
         <div className="flex flex-col gap-10 md:flex-row md:justify-between">
-          <p className="font-heading max-w-md text-3xl leading-tight font-extrabold tracking-tight">
+          <p className="font-heading max-w-md text-3xl leading-tight font-semibold tracking-tight">
             {t("footerTagline")}
           </p>
           <ul className="grid grid-cols-2 gap-x-12 sm:flex">

@@ -29,7 +29,7 @@ function LanguageButton() {
       onClick={toggleLang}
       lang={next}
       aria-label={t("switchLanguage")}
-      className="btn-icon text-sm font-semibold"
+      className="btn-icon text-sm font-semibold text-white hover:bg-white/10 hover:text-white focus-visible:outline-white"
     >
       {next === "en" ? "EN" : "עב"}
     </button>
@@ -42,9 +42,13 @@ export function AppHeader() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   return (
-    <header className="border-border bg-background sticky top-0 z-40 border-b">
+    <header className="bg-navy sticky top-0 z-40 text-white">
       <div className="container-app flex h-16 items-center lg:h-20 justify-between gap-4">
-        <Link to="/" className="flex min-h-11 items-center" aria-label="Rotary Connect Israel">
+        <Link
+          to="/"
+          className="flex min-h-11 items-center focus-visible:outline-white"
+          aria-label="Rotary Connect Israel"
+        >
           <Logo />
         </Link>
 
@@ -57,10 +61,8 @@ export function AppHeader() {
                 to={item.to}
                 activeOptions={{ exact: item.to === "/" }}
                 className={cn(
-                  "flex min-h-11 items-center rounded-md px-4 text-[15px] font-semibold transition-colors duration-150",
-                  active
-                    ? "bg-secondary text-foreground"
-                    : "text-muted-foreground hover:text-foreground",
+                  "flex min-h-11 items-center rounded-full px-4 text-[15px] font-semibold transition-colors duration-150 focus-visible:outline-white",
+                  active ? "bg-white/15" : "hover:bg-white/10",
                 )}
               >
                 {t(item.key)}
@@ -70,29 +72,38 @@ export function AppHeader() {
         </nav>
 
         <div className="flex items-center gap-1">
-          <QuickSearch className={cn("hidden", !isNavActive("/", pathname) && "lg:inline-flex")} />
+          <QuickSearch
+            className={cn(
+              "hidden text-white hover:bg-white/10 hover:text-white focus-visible:outline-white",
+              !isNavActive("/", pathname) && "lg:inline-flex",
+            )}
+          />
           <LanguageButton />
           {account ? (
             <Link
               to="/me"
-              className="inline-flex size-11 items-center justify-center rounded-full"
+              className="inline-flex size-11 items-center justify-center rounded-full focus-visible:outline-white"
               aria-label={t("myProfile")}
             >
               <PersonAvatar
                 name={`${account.firstName} ${account.lastName}`.trim() || account.email}
                 photo={account.photo}
                 size="sm"
+                className="text-primary bg-white"
               />
             </Link>
           ) : (
             <>
               <Link
                 to="/login"
-                className="text-foreground hover:bg-secondary inline-flex min-h-11 items-center rounded-md px-3 text-sm font-semibold"
+                className="inline-flex min-h-11 items-center rounded-full px-3 hover:bg-white/10 focus-visible:outline-white text-sm font-semibold"
               >
                 {t("signIn")}
               </Link>
-              <Link to="/register-form" className="btn btn-primary hidden sm:inline-flex">
+              <Link
+                to="/register-form"
+                className="btn btn-sky hidden focus-visible:outline-white sm:inline-flex"
+              >
                 {t("join")}
               </Link>
             </>

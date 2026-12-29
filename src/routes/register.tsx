@@ -199,7 +199,7 @@ function RegisterChatPage() {
         }}
       >
         {/* Header */}
-        <header className="shrink-0 border-b border-border bg-card">
+        <header className="shrink-0 bg-navy text-white">
           <div className="mx-auto flex h-14 max-w-3xl items-center justify-center px-4">
             <div className="flex items-center gap-2 sm:gap-3">
               <Logo />
@@ -356,7 +356,7 @@ function RegisterChatPage() {
       }}
     >
       {/* Header - fixed at top */}
-      <header className="shrink-0 border-b border-border bg-card/95 backdrop-blur-sm">
+      <header className="shrink-0 bg-navy text-white [&_button:hover]:bg-white/10 [&_button:hover]:text-white [&_:focus-visible]:outline-white">
         <div className="mx-auto flex h-14 max-w-3xl items-center justify-between px-4">
           {/* Back button */}
           <Button

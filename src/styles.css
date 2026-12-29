@@ -36,6 +36,9 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-navy: var(--navy);
+  --color-sky: var(--sky);
+  --color-sky-foreground: var(--sky-foreground);
   --color-gold: var(--gold);
   --color-gold-foreground: var(--gold-foreground);
   --color-gold-soft: var(--gold-soft);
@@ -83,6 +86,12 @@
   --primary-foreground: oklch(1 0 0);
   --primary-soft: oklch(0.95 0.02 260.5);
   --primary-hover: oklch(0.34 0.115 260.5);
+
+  /* rotary.org: slate for header and footer, sky for the second button */
+  --navy: #222d42;
+  --sky: #bdf0ff;
+  --sky-hover: #dcf7ff;
+  --sky-foreground: #0c3c7c;
 
   /* Neutrals */
   --secondary: oklch(0.955 0.007 95);
@@ -203,8 +212,8 @@
   h5,
   h6 {
     font-family: var(--font-heading);
-    font-weight: 800;
-    letter-spacing: -0.02em;
+    font-weight: 600;
+    letter-spacing: -0.015em;
     line-height: 1.2;
     text-wrap: balance;
   }
@@ -276,17 +285,17 @@ select.field {
 /* ---------- Type ---------- */
 
 @utility display {
-  font-size: clamp(2.5rem, 1.6rem + 3.9vw, 4.75rem);
-  font-weight: 800;
-  letter-spacing: -0.035em;
-  line-height: 1.02;
+  font-size: clamp(2.375rem, 1.7rem + 2.9vw, 4rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
 }
 
 @utility page-title {
   font-size: clamp(2rem, 1.6rem + 1.8vw, 3.25rem);
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.08;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
 }
 
 /* ---------- Surfaces and controls ---------- */
@@ -306,9 +315,9 @@ select.field {
   gap: 0.5rem;
   min-height: 2.75rem;
   padding: 0.5rem 1.25rem;
-  border-radius: var(--radius-md);
-  font-size: 0.875rem;
-  font-weight: 600;
+  border-radius: 999px;
+  font-size: 0.9375rem;
+  font-weight: 700;
   text-align: center;
   transition:
     background-color 150ms ease,
@@ -340,6 +349,14 @@ select.field {
   }
 }
 
+@utility btn-sky {
+  background-color: var(--color-sky);
+  color: var(--color-sky-foreground);
+  &:hover:not(:disabled) {
+    background-color: var(--sky-hover);
+  }
+}
+
 @utility btn-secondary {
   background-color: var(--color-card);
   border: 1px solid var(--color-border-strong);
@@ -355,7 +372,7 @@ select.field {
   flex-shrink: 0;
   width: 2.75rem;
   height: 2.75rem;
-  border-radius: var(--radius-md);
+  border-radius: 999px;
   color: var(--color-muted-foreground);
   transition:
     background-color 150ms ease,

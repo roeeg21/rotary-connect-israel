@@ -64,8 +64,8 @@ export function SearchField({
         }
       }}
     >
-      <div className="border-foreground bg-card focus-within:border-primary focus-within:ring-primary flex h-16 items-center gap-3 rounded-xl border-2 ps-5 pe-2 focus-within:ring-1">
-        <Search className="size-6 shrink-0" strokeWidth={2} aria-hidden />
+      <div className="border-foreground bg-card focus-within:border-primary focus-within:ring-primary flex h-16 items-center gap-3 rounded-full border-2 ps-6 pe-2 focus-within:ring-1 in-[.bg-primary]:border-white in-[.bg-primary]:focus-within:border-gold in-[.bg-primary]:focus-within:ring-gold in-[.bg-primary]:focus-within:ring-2">
+        <Search className="text-foreground size-6 shrink-0" strokeWidth={2} aria-hidden />
         <Command.Input
           ref={inputRef}
           enterKeyHint="search"
@@ -76,7 +76,7 @@ export function SearchField({
           placeholder={t("searchHint")}
           aria-label={t("searchPlaceholder")}
           aria-expanded={showList}
-          className="placeholder:text-muted-foreground h-full min-w-0 flex-1 bg-transparent text-lg text-ellipsis outline-none"
+          className="placeholder:text-muted-foreground h-full min-w-0 flex-1 bg-transparent text-foreground text-lg text-ellipsis outline-none"
         />
         <button type="button" onClick={submit} className="btn btn-primary min-h-12 shrink-0">
           {t("searchAction")}
@@ -86,7 +86,7 @@ export function SearchField({
         <Command.List
           // Keep focus in the field while choosing with the mouse
           onMouseDown={(e) => e.preventDefault()}
-          className="pop-in bg-card border-border shadow-raised absolute inset-x-0 top-full z-30 mt-2 max-h-[min(24rem,60dvh)] overflow-y-auto rounded-xl border p-2"
+          className="pop-in bg-card border-border shadow-raised absolute inset-x-0 top-full z-30 text-foreground mt-2 max-h-[min(24rem,60dvh)] overflow-y-auto rounded-3xl border p-2"
         >
           <SearchSuggestions query={value} onDone={() => setOpen(false)} />
         </Command.List>

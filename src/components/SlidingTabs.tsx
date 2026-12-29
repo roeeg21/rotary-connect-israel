@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 const useIsoLayoutEffect = typeof window === "undefined" ? () => {} : useLayoutEffect;
 const item =
-  "flex min-h-11 items-center rounded-md px-4 text-sm font-semibold whitespace-nowrap sm:px-5";
+  "flex min-h-11 items-center rounded-full px-4 text-sm font-semibold whitespace-nowrap sm:px-5";
 
 /**
  * A choice between views. The selected look is a second copy of the row, clipped to the active
@@ -34,7 +34,7 @@ export function SlidingTabs<T extends string>({
       if (!active) return;
       const left = active.offsetLeft;
       const right = el.offsetWidth - left - active.offsetWidth;
-      setClip(`inset(4px ${right}px 4px ${left}px round 6px)`);
+      setClip(`inset(4px ${right}px 4px ${left}px round 999px)`);
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -50,7 +50,7 @@ export function SlidingTabs<T extends string>({
         ref={row}
         role="group"
         aria-label={label}
-        className="bg-secondary relative inline-flex rounded-lg p-1"
+        className="bg-secondary relative inline-flex rounded-full p-1"
       >
         {options.map((o) => (
           <button
@@ -66,7 +66,7 @@ export function SlidingTabs<T extends string>({
         {clip && (
           <div
             aria-hidden
-            className="bg-primary text-primary-foreground pointer-events-none absolute inset-0 inline-flex rounded-lg p-1 transition-[clip-path] duration-250 ease-in-out"
+            className="bg-primary text-primary-foreground pointer-events-none absolute inset-0 inline-flex rounded-full p-1 transition-[clip-path] duration-250 ease-in-out"
             style={{ clipPath: clip }}
           >
             {options.map((o) => (
