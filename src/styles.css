@@ -60,13 +60,10 @@
   --shadow-card: 0 1px 2px oklch(0.21 0.02 258 / 0.05);
   --shadow-raised: 0 8px 24px oklch(0.21 0.02 258 / 0.12);
 
-  /* Animation Timings */
-  --ease-smooth: cubic-bezier(0.25, 0.1, 0.25, 1);
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --ease-out-expo: cubic-bezier(0.19, 1, 0.22, 1);
-  --duration-fast: 150ms;
-  --duration-normal: 200ms;
-  --duration-slow: 300ms;
+  /* Motion. Out for things arriving or leaving, in-out for things already on screen. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 :root {
@@ -98,6 +95,7 @@
   /* Rotary Gold: graphics only, it is too light for text on white */
   --gold: oklch(0.771 0.148 76);
   --gold-foreground: oklch(0.21 0.02 258);
+  --gold-hover: oklch(0.82 0.14 80);
   --gold-soft: oklch(0.965 0.03 85);
 
   --destructive: oklch(0.52 0.2 27);
@@ -205,9 +203,9 @@
   h5,
   h6 {
     font-family: var(--font-heading);
-    font-weight: 700;
-    letter-spacing: -0.015em;
-    line-height: 1.25;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
     text-wrap: balance;
   }
 
@@ -258,10 +256,10 @@ select.field {
 @utility container-app {
   margin-inline: auto;
   width: 100%;
-  max-width: 1120px;
-  padding-inline: 1rem;
+  max-width: 1240px;
+  padding-inline: 1.25rem;
   @media (min-width: 640px) {
-    padding-inline: 1.5rem;
+    padding-inline: 2rem;
   }
 }
 
@@ -269,10 +267,26 @@ select.field {
   margin-inline: auto;
   width: 100%;
   max-width: 640px;
-  padding-inline: 1rem;
+  padding-inline: 1.25rem;
   @media (min-width: 640px) {
-    padding-inline: 1.5rem;
+    padding-inline: 2rem;
   }
+}
+
+/* ---------- Type ---------- */
+
+@utility display {
+  font-size: clamp(2.5rem, 1.6rem + 3.9vw, 4.75rem);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.02;
+}
+
+@utility page-title {
+  font-size: clamp(2rem, 1.6rem + 1.8vw, 3.25rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
 }
 
 /* ---------- Surfaces and controls ---------- */
@@ -297,8 +311,12 @@ select.field {
   font-weight: 600;
   text-align: center;
   transition:
-    background-color 150ms,
-    border-color 150ms;
+    background-color 150ms ease,
+    border-color 150ms ease,
+    transform 160ms var(--ease-out);
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
   &:disabled {
     opacity: 0.5;
     cursor: not-allowed;
@@ -310,6 +328,15 @@ select.field {
   color: var(--color-primary-foreground);
   &:hover:not(:disabled) {
     background-color: var(--primary-hover);
+  }
+}
+
+/* Gold is reserved for one meaning: the right person, and reaching them */
+@utility btn-gold {
+  background-color: var(--color-gold);
+  color: var(--color-gold-foreground);
+  &:hover:not(:disabled) {
+    background-color: var(--gold-hover);
   }
 }
 
@@ -331,11 +358,17 @@ select.field {
   border-radius: var(--radius-md);
   color: var(--color-muted-foreground);
   transition:
-    background-color 150ms,
-    color 150ms;
-  &:hover {
-    background-color: var(--color-secondary);
-    color: var(--color-foreground);
+    background-color 150ms ease,
+    color 150ms ease,
+    transform 160ms var(--ease-out);
+  &:active {
+    transform: scale(0.94);
+  }
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--color-secondary);
+      color: var(--color-foreground);
+    }
   }
 }
 
@@ -377,6 +410,46 @@ select.field {
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--color-muted-foreground);
+}
+
+/* ---------- Motion ---------- */
+
+/* Panels that open from a field or button */
+@utility pop-in {
+  transform-origin: top;
+  transition:
+    opacity 150ms var(--ease-out),
+    transform 150ms var(--ease-out);
+  @starting-style {
+    opacity: 0;
+    transform: scale(0.98) translateY(-4px);
+  }
+}
+
+/* The one page-load moment: the wheel rolls into place */
+@utility wheel-in {
+  animation: wheel-in 1100ms var(--ease-out) backwards;
+}
+@keyframes wheel-in {
+  from {
+    opacity: 0;
+    transform: rotate(-40deg);
+  }
+}
+
+/* Opening a person: the page fades while their avatar travels to the profile */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
+}
+::view-transition-group(person) {
+  animation-duration: 320ms;
+  animation-timing-function: var(--ease-in-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(person) {
+    animation: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

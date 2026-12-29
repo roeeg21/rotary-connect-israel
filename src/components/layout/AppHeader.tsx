@@ -3,6 +3,7 @@ import { Bookmark, Compass, Search, User } from "lucide-react";
 
 import { Logo } from "@/components/brand/RotaryMark";
 import { PersonAvatar } from "@/components/PersonAvatar";
+import { QuickSearch } from "@/components/QuickSearch";
 import { useAppState } from "@/lib/app-state";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -41,8 +42,8 @@ export function AppHeader() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   return (
-    <header className="border-border bg-card sticky top-0 z-40 border-b">
-      <div className="container-app flex h-16 items-center justify-between gap-4">
+    <header className="border-border bg-background sticky top-0 z-40 border-b">
+      <div className="container-app flex h-16 items-center lg:h-20 justify-between gap-4">
         <Link to="/" className="flex min-h-11 items-center" aria-label="Rotary Connect Israel">
           <Logo />
         </Link>
@@ -56,7 +57,7 @@ export function AppHeader() {
                 to={item.to}
                 activeOptions={{ exact: item.to === "/" }}
                 className={cn(
-                  "flex min-h-11 items-center rounded-md px-4 text-sm font-semibold transition-colors",
+                  "flex min-h-11 items-center rounded-md px-4 text-[15px] font-semibold transition-colors duration-150",
                   active
                     ? "bg-secondary text-foreground"
                     : "text-muted-foreground hover:text-foreground",
@@ -69,6 +70,7 @@ export function AppHeader() {
         </nav>
 
         <div className="flex items-center gap-1">
+          <QuickSearch className={cn("hidden", !isNavActive("/", pathname) && "lg:inline-flex")} />
           <LanguageButton />
           {account ? (
             <Link

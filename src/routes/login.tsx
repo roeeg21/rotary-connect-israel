@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, KeyRound, Loader2, Mail } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 
+import { PeopleWheel } from "@/components/brand/PeopleWheel";
 import { useAppState } from "@/lib/app-state";
 import { useI18n } from "@/lib/i18n";
 
@@ -275,9 +276,9 @@ function LoginPage() {
   );
 
   return (
-    <div className="container-app py-10 sm:py-16">
-      <div className="mx-auto max-w-md">
-        <h1 className="text-2xl sm:text-3xl">{titles[step]}</h1>
+    <div className="lg:-mb-24 lg:grid lg:min-h-[44rem] lg:grid-cols-2">
+      <div className="mx-auto w-full max-w-lg px-5 py-10 sm:px-8 sm:py-16 lg:self-center">
+        <h1 className="page-title">{titles[step]}</h1>
         {step !== "email" && (
           <p className="text-muted-foreground mt-2 text-sm">
             {step === "otp"
@@ -291,7 +292,7 @@ function LoginPage() {
           </p>
         )}
 
-        <div className="sheet-surface mt-6 p-5 sm:p-6">
+        <div className="mt-8">
           {step === "email" && (
             <form onSubmit={handleEmailSubmit}>
               <label htmlFor="login-email" className="field-label">
@@ -308,11 +309,11 @@ function LoginPage() {
                   setEmail(e.target.value);
                   setError("");
                 }}
-                className="field mt-1.5 rtl:text-right"
+                className="field mt-1.5 h-12 rtl:text-right"
                 placeholder="name@example.com"
               />
               {errorMessage}
-              <button type="submit" className="btn btn-primary mt-5 w-full">
+              <button type="submit" className="btn btn-primary mt-5 min-h-12 w-full text-base">
                 {he ? "המשך" : "Continue"}
               </button>
             </form>
@@ -320,7 +321,7 @@ function LoginPage() {
 
           {step === "method" && (
             <>
-              <ul className="divide-border -my-2 divide-y">
+              <ul className="divide-border border-border divide-y border-y">
                 <li>
                   <MethodButton
                     icon={<Mail className="size-5" strokeWidth={1.75} aria-hidden />}
@@ -370,11 +371,15 @@ function LoginPage() {
                 }}
                 aria-invalid={!!error}
                 aria-describedby={error ? "login-error" : undefined}
-                className="field mt-1.5"
+                className="field mt-1.5 h-12"
                 disabled={isLoading}
               />
               {errorMessage}
-              <button type="submit" disabled={isLoading} className="btn btn-primary mt-5 w-full">
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="btn btn-primary mt-5 min-h-12 w-full text-base"
+              >
                 {isLoading && <Loader2 className="size-5 animate-spin" aria-hidden />}
                 {t("signIn")}
               </button>
@@ -446,6 +451,13 @@ function LoginPage() {
             </div>
           </section>
         )}
+      </div>
+      <div className="bg-primary relative hidden overflow-hidden lg:block">
+        <PeopleWheel
+          onBlue
+          front={dir === "rtl" ? 90 : 270}
+          className="absolute start-[12%] top-1/2 w-[48rem] -translate-y-1/2"
+        />
       </div>
     </div>
   );

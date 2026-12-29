@@ -1,21 +1,37 @@
-import { RotaryWheel } from "@/components/brand/RotaryMark";
+import { Link } from "@tanstack/react-router";
+
+import { navItems } from "@/components/layout/AppHeader";
 import { useI18n } from "@/lib/i18n";
 
 export function SiteFooter() {
   const { t } = useI18n();
   return (
-    <footer className="border-border mt-16 border-t">
-      <div className="container-app flex flex-col gap-4 py-8 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
-          <RotaryWheel className="size-7" />
-          <div>
-            <p className="text-sm font-semibold">{t("footerGovernor")}</p>
-            <p className="text-muted-foreground text-xs">{t("footerDistrict")}</p>
-          </div>
+    <footer className="bg-primary text-primary-foreground mt-24">
+      <div className="container-app py-12 lg:py-16">
+        <div className="flex flex-col gap-10 md:flex-row md:justify-between">
+          <p className="font-heading max-w-md text-3xl leading-tight font-extrabold tracking-tight">
+            {t("footerTagline")}
+          </p>
+          <ul className="grid grid-cols-2 gap-x-12 sm:flex">
+            {navItems.map((item) => (
+              <li key={item.to}>
+                <Link
+                  to={item.to}
+                  className="focus-visible:outline-primary-foreground inline-flex min-h-11 items-center font-semibold underline-offset-4 hover:underline"
+                >
+                  {t(item.key)}
+                </Link>
+              </li>
+            ))}
+          </ul>
         </div>
-        <p className="text-muted-foreground text-xs">
-          © {new Date().getFullYear()} Rotary Connect Israel
-        </p>
+        <div className="mt-12 flex flex-col gap-2 border-t border-white/25 pt-6 text-sm sm:flex-row sm:justify-between">
+          <div>
+            <p className="font-semibold">{t("footerGovernor")}</p>
+            <p>{t("footerDistrict")}</p>
+          </div>
+          <p>© {new Date().getFullYear()} Rotary Connect Israel</p>
+        </div>
       </div>
     </footer>
   );

@@ -24,11 +24,12 @@ function SavedPage() {
   const list = saved.map(memberById).filter((m): m is Member => !!m);
 
   return (
-    <div className="container-app py-8 lg:py-12">
-      <div className="max-w-3xl">
-        <h1 className="text-2xl sm:text-3xl">{t("savedTitle")}</h1>
+    <div className="container-app pt-10 lg:pt-16">
+      <div>
+        <h1 className="page-title">{t("savedTitle")}</h1>
         {list.length > 0 ? (
-          <div className="mt-6">
+          <div className="mt-8">
+            <p className="text-muted-foreground -mt-5 mb-8 text-lg">{t("savedIntro")}</p>
             <PersonList>
               {list.map((m) => (
                 <MemberCard key={m.id} member={m} />
@@ -37,9 +38,9 @@ function SavedPage() {
           </div>
         ) : (
           <div className="mt-6">
-            <p className="font-semibold">{t("savedEmpty")}</p>
-            <p className="text-muted-foreground mt-1 text-sm">{t("savedEmptyHint")}</p>
-            <Link to="/" className="btn btn-primary mt-5">
+            <p className="text-xl font-bold">{t("savedEmpty")}</p>
+            <p className="text-muted-foreground mt-2 max-w-md text-lg">{t("savedEmptyHint")}</p>
+            <Link to="/" className="btn btn-primary mt-6 min-h-12">
               {t("startSearching")}
             </Link>
           </div>

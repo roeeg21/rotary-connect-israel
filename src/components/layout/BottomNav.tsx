@@ -10,7 +10,7 @@ export function BottomNav() {
 
   return (
     <nav
-      className="border-border bg-card fixed inset-x-0 bottom-0 z-40 border-t md:hidden"
+      className="border-border bg-background fixed inset-x-0 bottom-0 z-40 border-t md:hidden"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       aria-label={t("mainMenu")}
     >

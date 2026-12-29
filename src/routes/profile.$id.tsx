@@ -1,11 +1,10 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, BadgeCheck, Bookmark, MapPin, Share2 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { ContactDialog } from "@/components/ContactDialog";
 import { PersonAvatar } from "@/components/PersonAvatar";
-import { Tag } from "@/components/Tag";
 import { getFamilyMembers, getRelationshipLabel } from "@/data/family-members";
 import { memberById } from "@/data/members";
 import { useAppState } from "@/lib/app-state";
@@ -39,15 +38,6 @@ export const Route = createFileRoute("/profile/$id")({
   component: ProfilePage,
 });
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="border-border border-t py-7 md:grid md:grid-cols-[11rem_minmax(0,1fr)] md:gap-6">
-      <h2 className="text-base">{title}</h2>
-      <div className="mt-3 md:mt-0">{children}</div>
-    </section>
-  );
-}
-
 function ProfilePage() {
   const { member } = Route.useLoaderData();
   const { t, lang, dir } = useI18n();
@@ -79,155 +69,162 @@ function ProfilePage() {
     </>
   );
   const facts: [string, string][] = [
-    [t("company"), member.company],
-    [t("position"), member.position[lang]],
     [t("profession"), member.profession[lang]],
     [t("specialty"), member.specialty[lang]],
     [t("industry"), member.industry[lang]],
+    [t("languages"), member.languages.map((l) => l[lang]).join(", ")],
+    [t("memberSince"), String(member.memberSince)],
+    ...(member.rotaryRole ? [[t("rotary"), member.rotaryRole[lang]] as [string, string]] : []),
   ];
 
   return (
-    <div className="container-app py-4 sm:py-8">
-      <div className="mx-auto max-w-3xl">
-        {lastSearch ? (
-          <Link to="/search" search={{ q: lastSearch }} className="text-link gap-2 text-sm">
-            {backContent}
-          </Link>
-        ) : (
-          <Link to="/" className="text-link gap-2 text-sm">
-            {backContent}
-          </Link>
-        )}
+    <div className="container-app pt-3 lg:pt-6">
+      {lastSearch ? (
+        <Link to="/search" search={{ q: lastSearch }} className="text-link gap-2">
+          {backContent}
+        </Link>
+      ) : (
+        <Link to="/" className="text-link gap-2">
+          {backContent}
+        </Link>
+      )}
 
-        <header className="mt-4 flex items-start gap-4 sm:gap-6">
-          <PersonAvatar name={name} photo={member.photo} size="xl" />
-          <div className="min-w-0 flex-1">
-            <h1 className="text-2xl sm:text-3xl">{name}</h1>
-            <p className="mt-1">{member.position[lang]}</p>
-            <p className="font-semibold">
-              <bdi>{member.company}</bdi>
-            </p>
-            <div className="text-muted-foreground mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-              <span className="inline-flex items-center gap-1.5">
-                <BadgeCheck className="text-primary size-4" aria-hidden />
-                <span className="sr-only">{t("verified")}: </span>
-                {member.clubName[lang]}
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <MapPin className="size-4" strokeWidth={1.75} aria-hidden />
-                {member.city[lang]}
-              </span>
+      {/* The same name badge as on the lists, full size */}
+      <header className="bg-primary text-primary-foreground mt-3 overflow-hidden rounded-2xl">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-b border-white/25 px-6 py-4 text-sm font-semibold sm:px-10">
+          <span className="inline-flex items-center gap-2">
+            <BadgeCheck className="size-5" aria-hidden />
+            <span className="sr-only">{t("verified")}: </span>
+            {member.clubName[lang]}
+          </span>
+          <span className="inline-flex items-center gap-2">
+            <MapPin className="size-4" strokeWidth={2} aria-hidden />
+            {member.city[lang]}
+          </span>
+        </div>
+        <div className="grid gap-6 p-6 sm:p-10 lg:grid-cols-[1fr_auto] lg:items-end lg:gap-10">
+          <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:gap-8">
+            {/* Named so the avatar from the list travels here */}
+            <span className="w-fit shrink-0 rounded-full" style={{ viewTransitionName: "person" }}>
+              <PersonAvatar
+                name={name}
+                photo={member.photo}
+                size="xl"
+                className="text-primary bg-white"
+              />
+            </span>
+            <div className="min-w-0">
+              <h1 className="display">{name}</h1>
+              <p className="mt-3 text-xl font-semibold">{member.position[lang]}</p>
+              <p className="text-lg">
+                <bdi>{member.company}</bdi>
+              </p>
               {member.accountType === "family" && member.familyOf && (
-                <span>
+                <p className="mt-1">
                   {t("familyOf")} {member.familyOf[lang]}
-                </span>
+                </p>
               )}
             </div>
           </div>
-        </header>
-
-        <div className="mt-6 flex gap-2">
-          <button
-            type="button"
-            onClick={() => setContactOpen(true)}
-            className="btn btn-primary min-h-12 flex-1 sm:flex-none sm:px-8"
-          >
-            {t("contactPerson")} {name.split(" ")[0]}
-          </button>
-          <button
-            type="button"
-            onClick={() => toggleSaved(member.id)}
-            aria-label={saved ? t("removeSaved") : t("save")}
-            className="btn btn-secondary min-h-12 px-3.5 sm:px-5"
-          >
-            <Bookmark
-              className={cn("size-5", saved && "text-primary fill-current")}
-              strokeWidth={1.75}
-              aria-hidden
-            />
-            <span className="hidden sm:inline">{saved ? t("saved") : t("save")}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => void copyLink()}
-            aria-label={t("share")}
-            className="btn btn-secondary min-h-12 px-3.5 sm:px-5"
-          >
-            <Share2 className="size-5" strokeWidth={1.75} aria-hidden />
-            <span className="hidden sm:inline">{t("share")}</span>
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setContactOpen(true)}
+              className="btn btn-gold focus-visible:outline-primary-foreground min-h-14 flex-1 text-base lg:px-8"
+            >
+              {t("contactPerson")} {name.split(" ")[0]}
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleSaved(member.id)}
+              aria-label={saved ? t("removeSaved") : t("save")}
+              className={onBlueIcon}
+            >
+              <Bookmark
+                className={cn("size-6", saved && "fill-current")}
+                strokeWidth={1.75}
+                aria-hidden
+              />
+            </button>
+            <button
+              type="button"
+              onClick={() => void copyLink()}
+              aria-label={t("share")}
+              className={onBlueIcon}
+            >
+              <Share2 className="size-6" strokeWidth={1.75} aria-hidden />
+            </button>
+          </div>
         </div>
+      </header>
 
-        <ContactDialog
-          open={contactOpen}
-          onOpenChange={setContactOpen}
-          name={name}
-          position={member.position[lang]}
-          company={member.company}
-          photo={member.photo}
-          contactInfo={member.contactInfo}
-        />
+      <ContactDialog
+        open={contactOpen}
+        onOpenChange={setContactOpen}
+        name={name}
+        position={member.position[lang]}
+        company={member.company}
+        photo={member.photo}
+        contactInfo={member.contactInfo}
+      />
 
-        <div className="mt-8">
+      <div className="mt-12 grid gap-12 lg:mt-16 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-20">
+        <div className="space-y-12">
           {member.helpWith.length > 0 && (
-            <Section title={t("canHelpWith")}>
-              <ul className="space-y-1.5">
+            <section>
+              <h2 className="text-muted-foreground text-lg font-semibold tracking-normal">
+                {t("canHelpWith")}
+              </h2>
+              <ul className="mt-2">
                 {member.helpWith.map((h) => (
-                  <li key={h.en} className="font-medium">
+                  <li
+                    key={h.en}
+                    className="font-heading text-3xl leading-snug font-extrabold tracking-tight sm:text-4xl sm:leading-snug"
+                  >
                     {h[lang]}
                   </li>
                 ))}
               </ul>
-            </Section>
+            </section>
           )}
-
-          <Section title={t("about")}>
-            <p className="max-w-prose">{member.about[lang]}</p>
-          </Section>
-
-          <Section title={t("professional")}>
-            <dl className="space-y-3 text-sm">
-              {facts.map(([label, value]) => (
-                <div key={label} className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-4">
-                  <dt className="text-muted-foreground">{label}</dt>
-                  <dd className="font-medium">
-                    <bdi>{value}</bdi>
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </Section>
-
+          <section>
+            <h2 className="text-2xl">{t("about")}</h2>
+            <p className="mt-3 max-w-prose text-lg leading-relaxed">{member.about[lang]}</p>
+          </section>
           {member.expertise.length > 0 && (
-            <Section title={t("expertise")}>
-              <div className="flex flex-wrap gap-2">
+            <section>
+              <h2 className="text-2xl">{t("expertise")}</h2>
+              <ul className="mt-3 flex flex-wrap gap-x-8">
                 {member.expertise.map((e) => (
-                  <Tag key={e.en}>{e[lang]}</Tag>
+                  <li key={e.en}>
+                    <Link to="/search" search={{ q: e[lang] }} className="text-link text-lg">
+                      {e[lang]}
+                    </Link>
+                  </li>
                 ))}
-              </div>
-            </Section>
+              </ul>
+            </section>
           )}
-
-          <Section title={t("rotary")}>
-            <p>{member.clubName[lang]}</p>
-            <p className="text-muted-foreground text-sm">
-              {t("memberSince")} {member.memberSince}
-            </p>
-            {member.rotaryRole && (
-              <p className="text-muted-foreground text-sm">{member.rotaryRole[lang]}</p>
-            )}
-          </Section>
-
-          <Section title={t("languages")}>
-            <p>{member.languages.map((l) => l[lang]).join(", ")}</p>
-          </Section>
-
           {member.accountType === "member" && <FamilySection memberId={member.id} />}
         </div>
+
+        <dl className="divide-border border-foreground h-fit divide-y border-t-2">
+          {facts.map(([label, value]) => (
+            <div key={label} className="py-3.5">
+              <dt className="text-muted-foreground text-sm">{label}</dt>
+              <dd className="font-semibold">
+                <bdi>{value}</bdi>
+              </dd>
+            </div>
+          ))}
+        </dl>
       </div>
     </div>
   );
 }
+
+const onBlueIcon =
+  "btn min-h-14 w-14 shrink-0 border border-white/40 px-0 hover:bg-white/15 focus-visible:outline-primary-foreground";
 
 function FamilySection({ memberId }: { memberId: string }) {
   const { t, lang } = useI18n();
@@ -239,8 +236,9 @@ function FamilySection({ memberId }: { memberId: string }) {
   if (family.length === 0) return null;
 
   return (
-    <Section title={t("family")}>
-      <ul className="space-y-5">
+    <section>
+      <h2 className="text-2xl">{t("family")}</h2>
+      <ul className="mt-4 grid gap-x-10 gap-y-6 sm:grid-cols-2">
         {family.map((person) => (
           <li key={person.id}>
             <p className="font-semibold">
@@ -263,6 +261,6 @@ function FamilySection({ memberId }: { memberId: string }) {
           </li>
         ))}
       </ul>
-    </Section>
+    </section>
   );
 }

@@ -1,9 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
-import { members, type Bi } from "@/data/members";
+import { PersonAvatar } from "@/components/PersonAvatar";
+import { SlidingTabs } from "@/components/SlidingTabs";
+import { members } from "@/data/members";
 import { useI18n } from "@/lib/i18n";
-import { countBy } from "@/lib/network-counts";
+import { countBy, type Category } from "@/lib/network-counts";
 
 export const Route = createFileRoute("/network")({
   head: () => ({
@@ -23,70 +25,85 @@ export const Route = createFileRoute("/network")({
   component: NetworkPage,
 });
 
-const LIMIT = 8;
-const GROUPS = [
-  { key: "industries", items: countBy((m) => [m.industry]) },
-  { key: "expertise", items: countBy((m) => m.expertise) },
-  { key: "professions", items: countBy((m) => [m.profession]) },
-  { key: "locations", items: countBy((m) => [m.city]) },
-];
+const LIMIT = 16;
+const GROUPS: Record<GroupKey, Category[]> = {
+  industries: countBy((m) => [m.industry]),
+  professions: countBy((m) => [m.profession]),
+  expertise: countBy((m) => m.expertise),
+  locations: countBy((m) => [m.city]),
+};
+type GroupKey = "industries" | "professions" | "expertise" | "locations";
+const KEYS: GroupKey[] = ["industries", "professions", "expertise", "locations"];
 
-function CategoryList({ title, items }: { title: string; items: (Bi & { count: number })[] }) {
-  const { lang, t } = useI18n();
+function NetworkPage() {
+  const { t, lang } = useI18n();
+  const [group, setGroup] = useState<GroupKey>("industries");
   const [expanded, setExpanded] = useState(false);
+  const options = useMemo(() => KEYS.map((key) => ({ value: key, label: t(key) })), [t]);
+  const items = GROUPS[group];
   const shown = expanded ? items : items.slice(0, LIMIT);
 
   return (
-    <section>
-      <h2 className="text-lg">{title}</h2>
-      <ul className="divide-border border-border mt-3 divide-y border-y">
-        {shown.map((item) => (
-          <li key={item.en}>
-            <Link
-              to="/search"
-              search={{ q: item[lang] }}
-              className="hover:text-primary flex min-h-11 items-center justify-between gap-4 py-2 text-sm font-medium"
-            >
-              {item[lang]}
-              <span className="text-muted-foreground tabular-nums">{item.count}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-      {items.length > LIMIT && (
-        <button
-          type="button"
-          onClick={() => setExpanded(!expanded)}
-          aria-expanded={expanded}
-          className="text-link mt-1 text-sm"
-        >
-          {expanded ? t("showLess") : `${t("showAll")} (${items.length})`}
-        </button>
-      )}
-    </section>
-  );
-}
-
-function NetworkPage() {
-  const { t } = useI18n();
-
-  return (
-    <div className="container-app py-8 lg:py-12">
-      <h1 className="text-2xl sm:text-3xl">{t("exploreTitle")}</h1>
+    <div className="container-app pt-10 lg:pt-16">
+      <h1 className="page-title">{t("exploreTitle")}</h1>
       {members.length > 0 ? (
         <>
-          <p className="text-muted-foreground mt-2">{t("exploreIntro")}</p>
-          <div className="mt-8 grid gap-10 md:grid-cols-2 lg:gap-x-14">
-            {GROUPS.map((g) => (
-              <CategoryList key={g.key} title={t(g.key)} items={g.items} />
+          <p className="text-muted-foreground mt-3 max-w-xl text-lg">{t("exploreIntro")}</p>
+          <SlidingTabs
+            label={t("browseBy")}
+            options={options}
+            value={group}
+            onChange={(next) => {
+              setGroup(next);
+              setExpanded(false);
+            }}
+            className="mt-8"
+          />
+          <ul className="mt-6 lg:columns-2 lg:gap-16">
+            {shown.map((item) => (
+              <li key={item.en} className="border-border break-inside-avoid border-b">
+                <Link
+                  to="/search"
+                  search={{ q: item[lang] }}
+                  className="hover:text-primary flex min-h-18 items-center gap-4 py-3 transition-colors duration-150 focus-visible:-outline-offset-2"
+                >
+                  <span className="font-heading min-w-0 flex-1 text-xl font-bold tracking-tight">
+                    {item[lang]}
+                  </span>
+                  <span className="flex -space-x-1.5" aria-hidden>
+                    {item.people.slice(0, 3).map((m) => (
+                      <PersonAvatar
+                        key={m.id}
+                        name={m.name[lang]}
+                        photo={m.photo}
+                        size="xs"
+                        className="ring-background ring-2"
+                      />
+                    ))}
+                  </span>
+                  <span className="text-muted-foreground w-16 text-end text-sm tabular-nums">
+                    {item.count === 1 ? t("personCount") : `${item.count} ${t("peopleCount")}`}
+                  </span>
+                </Link>
+              </li>
             ))}
-          </div>
+          </ul>
+          {items.length > LIMIT && (
+            <button
+              type="button"
+              onClick={() => setExpanded(!expanded)}
+              aria-expanded={expanded}
+              className="btn btn-secondary mt-8"
+            >
+              {expanded ? t("showLess") : `${t("showAll")} (${items.length})`}
+            </button>
+          )}
         </>
       ) : (
-        <div className="sheet-surface mt-8 max-w-xl p-5">
-          <p className="font-semibold">{t("networkEmpty")}</p>
-          <p className="text-muted-foreground mt-1 text-sm">{t("networkEmptyHint")}</p>
-        </div>
+        <>
+          <p className="mt-6 text-lg font-semibold">{t("networkEmpty")}</p>
+          <p className="text-muted-foreground mt-1">{t("networkEmptyHint")}</p>
+        </>
       )}
     </div>
   );

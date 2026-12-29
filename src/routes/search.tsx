@@ -5,6 +5,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { PersonList } from "@/components/PersonRow";
 import { SearchField } from "@/components/SearchField";
 import { SearchResultCard } from "@/components/SearchResultCard";
+import { SlidingTabs } from "@/components/SlidingTabs";
 import {
   Dialog,
   DialogContent,
@@ -12,14 +13,21 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer";
 import { getSearchableFamilyMembers } from "@/data/family-members";
 import { members, type Bi } from "@/data/members";
 import { useAppState } from "@/lib/app-state";
 import { useI18n } from "@/lib/i18n";
 import { suggestSpellingCorrection } from "@/lib/smart-search";
 import { useAISearch } from "@/lib/useAISearch";
-import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/search")({
   validateSearch: (s: Record<string, unknown>) => ({ q: typeof s["q"] === "string" ? s["q"] : "" }),
@@ -81,14 +89,14 @@ function FilterSelect({
 
   return (
     <div>
-      <label htmlFor={id} className="field-label">
+      <label htmlFor={id} className="field-label md:sr-only">
         {label}
       </label>
       <select
         id={id}
         value={value ?? ""}
         onChange={(e) => onChange(e.target.value || undefined)}
-        className="field mt-1.5"
+        className="field mt-1.5 md:mt-0 md:h-[3.25rem] md:w-44"
       >
         <option value="">{anyLabel}</option>
         {sorted.map((o) => (
@@ -103,7 +111,7 @@ function FilterSelect({
 
 function SearchPage() {
   const { q } = Route.useSearch();
-  const { t, lang } = useI18n();
+  const { t, lang, dir } = useI18n();
   const navigate = useNavigate();
   const { addRecentSearch, consumeGuestSearch } = useAppState();
 
@@ -174,29 +182,12 @@ function SearchPage() {
     setIndustryFilter(undefined);
   };
 
-  const filters = (
-    <div className="space-y-5">
-      <fieldset>
-        <legend className="field-label">{t("showPeople")}</legend>
-        <div className="mt-1.5 grid grid-cols-2 gap-1 lg:grid-cols-1">
-          {RELATIONSHIPS.map((r) => (
-            <button
-              key={r.value}
-              type="button"
-              aria-pressed={relationshipFilter === r.value}
-              onClick={() => setRelationshipFilter(r.value)}
-              className={cn(
-                "min-h-11 rounded-md px-3 text-start text-sm transition-colors",
-                relationshipFilter === r.value
-                  ? "bg-primary-soft text-primary font-bold"
-                  : "hover:bg-secondary font-medium",
-              )}
-            >
-              {t(r.key)}
-            </button>
-          ))}
-        </div>
-      </fieldset>
+  const people = useMemo(
+    () => RELATIONSHIPS.map((r) => ({ value: r.value, label: t(r.key) })),
+    [t],
+  );
+  const selects = (
+    <>
       <FilterSelect
         label={t("city")}
         anyLabel={t("anyCity")}
@@ -211,12 +202,7 @@ function SearchPage() {
         options={INDUSTRIES}
         onChange={setIndustryFilter}
       />
-      {activeFilters > 0 && (
-        <button type="button" onClick={clearFilters} className="text-link text-sm">
-          {t("clearFilters")}
-        </button>
-      )}
-    </div>
+    </>
   );
 
   const count = results.length === 1 ? t("oneResult") : `${results.length} ${t("results")}`;
@@ -228,7 +214,7 @@ function SearchPage() {
   const isEmpty = !blocked && !isSearching && results.length === 0;
 
   return (
-    <div className="container-app py-6 lg:py-10">
+    <div className="container-app pt-6 lg:pt-10">
       <h1 className="sr-only">{q ? `${t("resultsFor")} ${q}` : t("navSearch")}</h1>
       <SearchField defaultValue={q} />
 
@@ -241,39 +227,69 @@ function SearchPage() {
         </p>
       )}
 
-      <div className="mt-4 lg:mt-8 lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
-        <aside className="hidden lg:block" aria-label={t("filters")}>
-          <div className="sticky top-24">{filters}</div>
-        </aside>
+      {/* Filters: in a row on wide screens, in a drawer on phones */}
+      <div className="mt-5 flex flex-wrap items-center gap-3">
+        <SlidingTabs
+          label={t("showPeople")}
+          options={people}
+          value={relationshipFilter}
+          onChange={setRelationshipFilter}
+          className="max-w-[calc(100%+2.5rem)]"
+        />
+        <div className="hidden items-center gap-3 md:flex">{selects}</div>
+        {activeFilters > 0 && (
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="text-link hidden text-sm md:inline-flex"
+          >
+            {t("clearFilters")}
+          </button>
+        )}
+      </div>
 
+      <div className="mt-6 lg:mt-10">
         <div>
-          <div className="flex min-h-11 items-center justify-between gap-4">
-            <p role="status" className="text-sm font-semibold">
+          <div className="flex min-h-11 items-center justify-between gap-4 pb-3">
+            <p role="status" className="font-heading text-xl font-bold">
               {!blocked && status}
             </p>
-            <Sheet>
-              <SheetTrigger asChild>
-                <button type="button" className="btn btn-secondary lg:hidden">
-                  <SlidersHorizontal className="size-4" strokeWidth={1.75} aria-hidden />
+            <Drawer shouldScaleBackground={false}>
+              <DrawerTrigger asChild>
+                <button type="button" className="btn btn-secondary md:hidden">
+                  <SlidersHorizontal className="size-4" strokeWidth={2} aria-hidden />
                   {t("filters")}
                   {activeFilters > 0 && ` (${activeFilters})`}
                 </button>
-              </SheetTrigger>
-              <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-lg">
-                <SheetHeader>
-                  <SheetTitle>{t("filters")}</SheetTitle>
-                </SheetHeader>
-                <div className="pt-4 pb-6">{filters}</div>
-              </SheetContent>
-            </Sheet>
+              </DrawerTrigger>
+              <DrawerContent dir={dir}>
+                <DrawerHeader>
+                  <DrawerTitle className="text-2xl">{t("filters")}</DrawerTitle>
+                  <DrawerDescription className="sr-only">{t("exploreIntro")}</DrawerDescription>
+                </DrawerHeader>
+                <div className="space-y-5 px-5">{selects}</div>
+                <div className="flex gap-3 p-5 pt-8">
+                  {activeFilters > 0 && (
+                    <button type="button" onClick={clearFilters} className="btn btn-secondary">
+                      {t("clearFilters")}
+                    </button>
+                  )}
+                  <DrawerClose asChild>
+                    <button type="button" className="btn btn-primary min-h-12 flex-1">
+                      {t("showResults")} ({results.length})
+                    </button>
+                  </DrawerClose>
+                </div>
+              </DrawerContent>
+            </Drawer>
           </div>
 
-          <div className="mt-2">
+          <div>
             {isSearching && results.length === 0 && (
-              <div className="sheet-surface divide-border divide-y" aria-hidden>
+              <div className="border-foreground divide-border divide-y border-t-2" aria-hidden>
                 {[0, 1, 2, 3].map((i) => (
-                  <div key={i} className="flex animate-pulse gap-4 p-4 sm:px-5">
-                    <div className="bg-secondary size-12 rounded-full" />
+                  <div key={i} className="flex animate-pulse items-center gap-4 py-5">
+                    <div className="bg-secondary size-14 rounded-full" />
                     <div className="flex-1 space-y-2 py-1">
                       <div className="bg-secondary h-4 w-32 rounded-sm" />
                       <div className="bg-secondary h-3 w-48 rounded-sm" />
@@ -292,9 +308,9 @@ function SearchPage() {
             )}
 
             {isEmpty && (
-              <div className="sheet-surface p-5 sm:p-8">
-                <h2 className="text-lg">{aiNotFound?.message[lang] ?? t("noResults")}</h2>
-                <p className="text-muted-foreground mt-1 text-sm">{t("noResultsHint")}</p>
+              <div className="border-foreground border-t-2 pt-8">
+                <h2 className="page-title">{aiNotFound?.message[lang] ?? t("noResults")}</h2>
+                <p className="text-muted-foreground mt-3 text-lg">{t("noResultsHint")}</p>
                 {activeFilters > 0 && (
                   <button type="button" onClick={clearFilters} className="btn btn-secondary mt-4">
                     {t("clearFilters")}

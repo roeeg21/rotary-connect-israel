@@ -1,14 +1,15 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { X } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState } from "react";
 
-import { MemberCard } from "@/components/MemberCard";
-import { PersonList } from "@/components/PersonRow";
+import { PeopleWheel } from "@/components/brand/PeopleWheel";
+import { PersonBadge } from "@/components/PersonRow";
 import { SearchField } from "@/components/SearchField";
+import { useInstantMatches } from "@/components/SearchSuggestions";
 import { members, memberById, type Member } from "@/data/members";
 import { useAppState } from "@/lib/app-state";
 import { useI18n } from "@/lib/i18n";
 import { countBy } from "@/lib/network-counts";
+import { useMediaQuery } from "@/lib/use-media-query";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -31,38 +32,23 @@ export const Route = createFileRoute("/")({
 
 const SUGGESTIONS: { he: string; en: string }[] = [
   { he: "עורך דין", en: "Lawyer" },
-  { he: "בריאות", en: "Healthcare" },
-  { he: "טכנולוגיה", en: "Technology" },
+  { he: "רופא", en: "Doctor" },
+  { he: "אדריכל", en: "Architect" },
   { he: "השקעות", en: "Investments" },
   { he: "סייבר", en: "Cybersecurity" },
 ];
 
-const industries = countBy((m) => [m.industry]).slice(0, 8);
+const industries = countBy((m) => [m.industry]).slice(0, 12);
 const newest = members.filter((m) => m.isNew).slice(0, 6);
 
-function Block({
-  title,
-  action,
-  children,
-}: {
-  title: string;
-  action?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section>
-      <div className="flex min-h-11 items-center justify-between gap-4">
-        <h2 className="text-lg">{title}</h2>
-        {action}
-      </div>
-      <div className="mt-2">{children}</div>
-    </section>
-  );
-}
-
 function Home() {
-  const { t, lang } = useI18n();
-  const { recentSearches, recentlyViewed, clearRecentSearches, isGuest } = useAppState();
+  const { t, lang, dir } = useI18n();
+  const { recentlyViewed, isGuest } = useAppState();
+  const [typed, setTyped] = useState("");
+  const [hinted, setHinted] = useState("");
+  const matches = useInstantMatches(hinted || typed);
+  // On a phone the wheel sits below the text, on a wide screen beside it
+  const beside = useMediaQuery("(min-width: 1024px)");
   const viewed = recentlyViewed
     .map(memberById)
     .filter((m): m is Member => !!m)
@@ -70,124 +56,114 @@ function Home() {
 
   return (
     <>
-      <section className="bg-primary text-primary-foreground">
-        <div className="container-app py-10 sm:py-16">
-          <h1 className="max-w-2xl text-[1.75rem] leading-tight sm:text-4xl">
-            {t("homeQuestion")}
-          </h1>
-          <p className="mt-3 max-w-xl text-base">{t("homeIntro")}</p>
-          <div className="mt-7 max-w-3xl">
-            <SearchField />
+      <section className="relative overflow-x-clip">
+        <div className="container-app relative z-10 pt-10 sm:pt-16 lg:flex lg:min-h-[41rem] lg:items-center lg:py-16">
+          <div className="lg:w-[56%]">
+            <h1 className="display">{t("homeQuestion")}</h1>
+            <p className="mt-5 max-w-lg text-lg">{t("homeIntro")}</p>
+            <div className="mt-8 max-w-2xl">
+              <SearchField onQueryChange={setTyped} />
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-x-5">
+              <span className="text-muted-foreground">{t("try")}:</span>
+              {SUGGESTIONS.map((s) => (
+                <Link
+                  key={s.en}
+                  to="/search"
+                  search={{ q: s[lang] }}
+                  onMouseEnter={() => setHinted(s[lang])}
+                  onMouseLeave={() => setHinted("")}
+                  onFocus={() => setHinted(s[lang])}
+                  onBlur={() => setHinted("")}
+                  className="text-link"
+                >
+                  {s[lang]}
+                </Link>
+              ))}
+            </div>
           </div>
-          <div className="mt-3 flex flex-wrap items-center gap-x-5 text-sm">
-            <span>{t("try")}:</span>
-            {SUGGESTIONS.map((s) => (
-              <Link
-                key={s.en}
-                to="/search"
-                search={{ q: s[lang] }}
-                className="focus-visible:outline-primary-foreground inline-flex min-h-11 items-center font-semibold underline decoration-white/50 underline-offset-4 hover:decoration-white"
-              >
-                {s[lang]}
-              </Link>
-            ))}
-          </div>
+        </div>
+
+        {/* Phone: the top of the wheel rises under the search. Desktop: it rolls in from the side. */}
+        <div className="pointer-events-none relative mt-8 h-52 overflow-hidden sm:h-72 lg:absolute lg:inset-0 lg:mt-0 lg:h-auto">
+          <PeopleWheel
+            matches={matches}
+            front={beside ? (dir === "rtl" ? 90 : 270) : 0}
+            className="absolute start-1/2 top-2 -ms-[17rem] w-[34rem] sm:-ms-[23rem] sm:w-[46rem] lg:start-[58%] lg:top-1/2 lg:ms-0 lg:w-[50rem] lg:-mt-[25rem]"
+          />
         </div>
       </section>
 
-      <div className="container-app grid gap-10 py-8 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-14 lg:py-12">
-        <div className="min-w-0 space-y-10">
-          {isGuest && (
-            <section className="border-gold flex flex-col gap-4 border-s-4 ps-4 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="text-base">{t("guestTitle")}</h2>
-                <p className="text-muted-foreground mt-0.5 text-sm">{t("guestOneSearch")}</p>
-              </div>
-              <Link
-                to="/register-form"
-                className="btn btn-primary shrink-0 self-start sm:self-auto"
-              >
-                {t("createAccount")}
-              </Link>
-            </section>
-          )}
-
-          {viewed.length > 0 && (
-            <Block title={t("recentlyViewed")}>
-              <PersonList>
-                {viewed.map((m) => (
-                  <MemberCard key={m.id} member={m} />
-                ))}
-              </PersonList>
-            </Block>
-          )}
-
-          <Block title={t("newToNetwork")}>
-            {newest.length > 0 ? (
-              <PersonList>
-                {newest.map((m) => (
-                  <MemberCard key={m.id} member={m} />
-                ))}
-              </PersonList>
-            ) : (
-              <div className="sheet-surface p-5">
-                <p className="font-semibold">{t("networkEmpty")}</p>
-                <p className="text-muted-foreground mt-1 text-sm">{t("networkEmptyHint")}</p>
-              </div>
-            )}
-          </Block>
-        </div>
-
-        <aside className="space-y-10">
-          {recentSearches.length > 0 && (
-            <Block
-              title={t("recentSearches")}
-              action={
-                <button
-                  type="button"
-                  onClick={clearRecentSearches}
-                  aria-label={t("clearRecent")}
-                  className="btn-icon -me-3"
-                >
-                  <X className="size-5" strokeWidth={1.75} aria-hidden />
-                </button>
-              }
+      {isGuest && (
+        <section className="bg-primary text-primary-foreground">
+          <div className="container-app flex flex-col gap-5 py-8 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-2xl">{t("guestTitle")}</h2>
+              <p className="mt-1">{t("guestOneSearch")}</p>
+            </div>
+            <Link
+              to="/register-form"
+              className="btn btn-gold focus-visible:outline-primary-foreground min-h-12 shrink-0 self-start text-base sm:self-auto"
             >
-              <ul>
-                {recentSearches.slice(0, 5).map((q) => (
-                  <li key={q}>
-                    <Link to="/search" search={{ q }} className="text-link text-sm">
-                      <bdi>{q}</bdi>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </Block>
-          )}
+              {t("createAccount")}
+            </Link>
+          </div>
+        </section>
+      )}
 
-          {industries.length > 0 && (
-            <Block title={t("browseIndustries")}>
-              <ul className="divide-border border-border divide-y border-y">
-                {industries.map((item) => (
-                  <li key={item.en}>
-                    <Link
-                      to="/search"
-                      search={{ q: item[lang] }}
-                      className="hover:text-primary flex min-h-11 items-center justify-between gap-4 text-sm font-medium"
-                    >
-                      {item[lang]}
-                      <span className="text-muted-foreground tabular-nums">{item.count}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-              <Link to="/network" className="text-link mt-2 text-sm">
+      <div className="container-app space-y-20 pt-16 lg:space-y-28 lg:pt-24">
+        {viewed.length > 0 && <Badges title={t("recentlyViewed")} people={viewed} />}
+
+        {industries.length > 0 && (
+          <section>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-6">
+              <h2 className="text-3xl">{t("browseIndustries")}</h2>
+              <Link to="/network" className="text-link">
                 {t("allCategories")}
               </Link>
-            </Block>
-          )}
-        </aside>
+            </div>
+            <ul className="mt-5 flex flex-wrap gap-x-8 gap-y-1 sm:gap-x-12">
+              {industries.map((item) => (
+                <li key={item.en}>
+                  <Link
+                    to="/search"
+                    search={{ q: item[lang] }}
+                    className="font-heading text-primary hover:text-foreground inline-flex min-h-12 items-start gap-1.5 text-2xl font-extrabold tracking-tight transition-colors duration-150 sm:text-4xl sm:leading-relaxed"
+                  >
+                    {item[lang]}
+                    <span className="text-muted-foreground mt-1 text-sm font-semibold tracking-normal tabular-nums">
+                      {item.count}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {newest.length > 0 ? (
+          <Badges title={t("newToNetwork")} people={newest} />
+        ) : (
+          <section>
+            <h2 className="text-3xl">{t("networkEmpty")}</h2>
+            <p className="text-muted-foreground mt-2">{t("networkEmptyHint")}</p>
+          </section>
+        )}
       </div>
     </>
+  );
+}
+
+/** Badges in a grid; on a phone they become a row to swipe through. */
+function Badges({ title, people }: { title: string; people: Member[] }) {
+  return (
+    <section>
+      <h2 className="text-3xl">{title}</h2>
+      <ul className="-mx-5 mt-6 flex snap-x snap-mandatory scroll-px-5 gap-4 overflow-x-auto px-5 pb-2 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3 lg:gap-6">
+        {people.map((m) => (
+          <PersonBadge key={m.id} member={m} className="w-[82%] shrink-0 snap-start sm:w-auto" />
+        ))}
+      </ul>
+    </section>
   );
 }

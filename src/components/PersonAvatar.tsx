@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-function initials(name: string) {
+export function initials(name: string) {
   return name
     .trim()
     .split(/\s+/)
@@ -18,20 +18,22 @@ export function PersonAvatar({
 }: {
   name: string;
   photo?: string | undefined;
-  size?: "sm" | "md" | "lg" | "xl";
+  size?: "xs" | "sm" | "md" | "lg" | "xl";
   className?: string | undefined;
 }) {
   const dims = {
+    xs: "size-8 text-[11px]",
     sm: "size-9 text-xs",
-    md: "size-12 text-sm",
-    lg: "size-16 text-lg",
-    xl: "size-20 text-2xl sm:size-24",
+    md: "size-14 text-base",
+    lg: "size-20 text-2xl",
+    xl: "size-24 text-3xl sm:size-32 sm:text-4xl",
   }[size];
 
   return (
     <span
+      data-avatar
       className={cn(
-        "bg-primary-soft text-primary font-heading inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold select-none",
+        "bg-primary text-primary-foreground font-heading inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full font-bold select-none",
         dims,
         className,
       )}

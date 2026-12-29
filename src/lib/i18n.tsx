@@ -22,7 +22,10 @@ const dict: Dict = {
   navMe: { he: "אני", en: "Me" },
   signIn: { he: "כניסה", en: "Sign in" },
   createAccount: { he: "יצירת חשבון", en: "Create account" },
-  homeQuestion: { he: "איך רשת רוטרי יכולה לעזור לך?", en: "How can the Rotary network help you?" },
+  homeQuestion: {
+    he: "למצוא את האדם הנכון, דרך רוטרי",
+    en: "Find the right person, through Rotary",
+  },
   searchPlaceholder: {
     he: "חיפוש אנשים, חברות או תחומי מומחיות",
     en: "Search people, companies or expertise",
@@ -150,6 +153,20 @@ const dict: Dict = {
   anyCity: { he: "כל הערים", en: "Any city" },
   anyIndustry: { he: "כל הענפים", en: "Any industry" },
   showPeople: { he: "את מי להציג", en: "Who to show" },
+  searchFor: { he: "חיפוש", en: "Search for" },
+  personCount: { he: "אדם אחד", en: "1 person" },
+  peopleCount: { he: "אנשים", en: "people" },
+  quickSearch: { he: "חיפוש מהיר", en: "Quick search" },
+  savedIntro: {
+    he: "רשימה פרטית. רק אתם רואים אותה.",
+    en: "A private list. Only you can see it.",
+  },
+  showResults: { he: "הצגת התוצאות", en: "Show results" },
+  footerTagline: {
+    he: "הקשרים של רוטרי ישראל, במקום אחד.",
+    en: "The Rotary Israel community, in one place.",
+  },
+  browseBy: { he: "עיון לפי", en: "Browse by" },
   tryInstead: { he: "אפשר לנסות במקום:", en: "Try one of these instead:" },
   searchingMore: { he: "ממשיכים לחפש...", en: "still searching..." },
   searchHint: { he: "מקצוע, שם או חברה", en: "Field, name or company" },

@@ -24,10 +24,10 @@ function MePage() {
 
   if (!account) {
     return (
-      <div className="container-app py-8 lg:py-12">
-        <h1 className="text-2xl sm:text-3xl">{t("myProfile")}</h1>
-        <p className="mt-6 font-semibold">{t("notSignedIn")}</p>
-        <p className="text-muted-foreground mt-1 max-w-md text-sm">{t("notSignedInHint")}</p>
+      <div className="container-app pt-10 lg:pt-16">
+        <h1 className="page-title">{t("myProfile")}</h1>
+        <p className="mt-6 text-xl font-bold">{t("notSignedIn")}</p>
+        <p className="text-muted-foreground mt-2 max-w-md text-lg">{t("notSignedInHint")}</p>
         <div className="mt-5 flex flex-wrap gap-2">
           <Link to="/login" className="btn btn-primary">
             {t("signIn")}
@@ -44,24 +44,28 @@ function MePage() {
   const fullName = `${account.firstName} ${account.lastName}`.trim() || account.email;
 
   return (
-    <div className="container-app py-8 lg:py-12">
+    <div className="container-app pt-6 lg:pt-10">
+      <header className="bg-primary text-primary-foreground flex flex-wrap items-center gap-5 rounded-2xl p-6 sm:gap-8 sm:p-10">
+        <PersonAvatar
+          name={fullName}
+          photo={account.photo}
+          size="lg"
+          className="text-primary bg-white"
+        />
+        <div className="min-w-0">
+          <h1 className="page-title break-words">{fullName}</h1>
+          <p className="mt-2 text-lg">{club ? club[lang] : account.club}</p>
+        </div>
+      </header>
       <div className="max-w-2xl">
-        <header className="flex items-center gap-4">
-          <PersonAvatar name={fullName} photo={account.photo} size="lg" />
-          <div className="min-w-0">
-            <h1 className="text-2xl break-words">{fullName}</h1>
-            <p className="text-muted-foreground text-sm">{club ? club[lang] : account.club}</p>
-          </div>
-        </header>
-
-        <dl className="divide-border border-border mt-8 divide-y border-y text-sm">
-          <div className="flex min-h-14 items-center justify-between gap-4">
+        <dl className="divide-border border-border mt-8 divide-y border-y">
+          <div className="flex min-h-16 items-center justify-between gap-4">
             <dt className="text-muted-foreground">{t("email")}</dt>
             <dd className="min-w-0 font-medium break-all">
               <bdi>{account.email}</bdi>
             </dd>
           </div>
-          <div className="flex min-h-14 items-center justify-between gap-4">
+          <div className="flex min-h-16 items-center justify-between gap-4">
             <dt className="text-muted-foreground">{t("savedTitle")}</dt>
             <dd>
               <Link to="/saved" className="text-link min-w-11 justify-end">
@@ -69,7 +73,7 @@ function MePage() {
               </Link>
             </dd>
           </div>
-          <div className="flex min-h-14 items-center justify-between gap-4">
+          <div className="flex min-h-16 items-center justify-between gap-4">
             <dt className="text-muted-foreground">{t("language")}</dt>
             <dd>
               <button

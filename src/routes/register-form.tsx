@@ -421,7 +421,7 @@ function RegisterPage() {
   // Password setup screen
   if (showPasswordSetup) {
     return (
-      <div className="container-narrow py-10 sm:py-14" dir={dir}>
+      <div className="container-narrow pt-10 sm:pt-14" dir={dir}>
         <div className="mx-auto max-w-md">
           <div className="mb-8">
             <h1 className="text-2xl font-bold text-foreground">
@@ -502,60 +502,70 @@ function RegisterPage() {
   }
 
   return (
-    <div className="container-narrow py-10 sm:py-14" dir={dir}>
-      <h1 className="text-2xl sm:text-3xl">{tr("יצירת הפרופיל שלך", "Create your profile")}</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {tr(
-          "ככל שתמלאו יותר, כך יהיה קל יותר למצוא אתכם. רק שדות עם * הם חובה.",
-          "The more you fill in, the easier you are to find. Only fields marked * are required.",
-        )}
-      </p>
-      <Link to="/register" className="text-link gap-2 text-sm">
-        <MessageSquare className="size-4" aria-hidden />
-        {tr("להרשמה בשיחה במקום בטופס", "Register by chat instead")}
-      </Link>
-
-      {/* Steps: finished ones can be reopened */}
-      <nav className="mt-4" aria-label={tr("שלבי ההרשמה", "Registration steps")}>
-        <p className="text-sm font-semibold" aria-live="polite">
+    <div
+      className="container-app pt-8 lg:grid lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-16 lg:pt-14"
+      dir={dir}
+    >
+      <div className="lg:sticky lg:top-32 lg:self-start">
+        <h1 className="page-title lg:text-4xl">{tr("יצירת הפרופיל שלך", "Create your profile")}</h1>
+        <p className="mt-3 text-muted-foreground">
           {tr(
-            `שלב ${currentStepIndex + 1} מתוך ${REGISTRATION_STEPS.length}`,
-            `Step ${currentStepIndex + 1} of ${REGISTRATION_STEPS.length}`,
+            "ככל שתמלאו יותר, כך יהיה קל יותר למצוא אתכם. רק שדות עם * הם חובה.",
+            "The more you fill in, the easier you are to find. Only fields marked * are required.",
           )}
         </p>
-        <ol className="flex gap-1">
-          {REGISTRATION_STEPS.map((step, index) => {
-            const title = STEP_CONFIGS.find((c) => c.id === step)?.title[lang];
-            const isActive = step === currentStep;
-            const isDone = completedSteps.includes(step) || index < currentStepIndex;
-            return (
-              <li key={step} className="flex-1">
-                <button
-                  type="button"
-                  onClick={() => goToStep(step)}
-                  disabled={!isDone && !isActive}
-                  aria-current={isActive ? "step" : undefined}
-                  aria-label={title}
-                  title={title}
-                  className="flex h-11 w-full items-center"
-                >
-                  <span
-                    className={`h-1.5 w-full rounded-full ${
-                      isActive ? "bg-primary" : isDone ? "bg-primary/50" : "bg-border-strong"
-                    }`}
-                  />
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-      </nav>
+        <Link to="/register" className="text-link gap-2 text-sm">
+          <MessageSquare className="size-4" aria-hidden />
+          {tr("להרשמה בשיחה במקום בטופס", "Register by chat instead")}
+        </Link>
 
-      {/* Form Card */}
-      <div className="sheet-surface mt-2 p-4 sm:p-8">
+        {/* Finished steps can be reopened. A bar on phones, a named list on wide screens. */}
+        <nav className="mt-4" aria-label={tr("שלבי ההרשמה", "Registration steps")}>
+          <p className="text-sm font-semibold" aria-live="polite">
+            {tr(
+              `שלב ${currentStepIndex + 1} מתוך ${REGISTRATION_STEPS.length}`,
+              `Step ${currentStepIndex + 1} of ${REGISTRATION_STEPS.length}`,
+            )}
+          </p>
+          <ol className="flex gap-1 lg:mt-2 lg:flex-col lg:gap-0">
+            {REGISTRATION_STEPS.map((step, index) => {
+              const title = STEP_CONFIGS.find((c) => c.id === step)?.title[lang];
+              const isActive = step === currentStep;
+              const isDone = completedSteps.includes(step) || index < currentStepIndex;
+              return (
+                <li key={step} className="flex-1">
+                  <button
+                    type="button"
+                    onClick={() => goToStep(step)}
+                    disabled={!isDone && !isActive}
+                    aria-current={isActive ? "step" : undefined}
+                    aria-label={title}
+                    className="flex h-11 w-full items-center gap-3 text-start"
+                  >
+                    <span
+                      className={`h-1.5 w-full shrink-0 rounded-full transition-colors duration-200 lg:h-7 lg:w-1.5 ${
+                        isActive ? "bg-primary" : isDone ? "bg-primary/50" : "bg-border-strong"
+                      }`}
+                    />
+                    <span
+                      className={`hidden lg:block ${
+                        isActive ? "font-bold" : isDone ? "" : "text-muted-foreground"
+                      }`}
+                    >
+                      {title}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </nav>
+      </div>
+
+      <div className="mt-4 lg:mt-0">
         <div className="mb-6">
-          <h2 className="text-xl">{currentStepConfig?.title[lang]}</h2>
-          <p className="text-sm text-muted-foreground">{currentStepConfig?.description[lang]}</p>
+          <h2 className="text-3xl">{currentStepConfig?.title[lang]}</h2>
+          <p className="mt-1 text-muted-foreground">{currentStepConfig?.description[lang]}</p>
         </div>
 
         <div className="space-y-6">
