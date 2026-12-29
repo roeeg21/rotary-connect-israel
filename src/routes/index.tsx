@@ -98,12 +98,12 @@ function Home() {
           </div>
 
           {/* Phone: the top half of a large wheel. Wide screens: the whole wheel. */}
-          <div className="relative -mx-5 mt-6 h-[21rem] overflow-hidden sm:-mx-8 sm:h-[25rem] lg:mx-0 lg:mt-0 lg:h-auto lg:overflow-visible">
+          <div className="relative -mx-5 mt-6 h-[21.5rem] overflow-hidden sm:-mx-8 sm:h-[25.5rem] lg:mx-0 lg:mt-0 lg:h-auto lg:overflow-visible">
             <PeopleWheel
               matches={people}
               matchCount={matches.length}
               hideMatches={isGuest}
-              className="absolute top-0 left-1/2 w-[34rem] -translate-x-1/2 sm:w-[42rem] lg:relative lg:left-0 lg:w-full lg:translate-x-0"
+              className="absolute top-2 left-1/2 w-[34rem] -translate-x-1/2 sm:w-[42rem] lg:relative lg:top-0 lg:left-0 lg:w-full lg:translate-x-0"
               detailsClassName="top-[37.5%] sm:top-[36%] lg:top-1/2"
             />
           </div>
