@@ -443,17 +443,6 @@ select.field {
   }
 }
 
-/* The one page-load moment: the wheel rolls into place */
-@utility wheel-in {
-  animation: wheel-in 1100ms var(--ease-out) backwards;
-}
-@keyframes wheel-in {
-  from {
-    opacity: 0;
-    transform: rotate(-40deg);
-  }
-}
-
 /* Opening a person: the page fades while their avatar travels to the profile */
 ::view-transition-old(root),
 ::view-transition-new(root) {

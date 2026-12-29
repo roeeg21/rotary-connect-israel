@@ -1,6 +1,6 @@
 /** Decorative: always shown beside the written name. */
 export function RotaryWheel({ className = "h-6 w-6" }: { className?: string }) {
-  return <img src="/rotary-wheel.png" alt="" className={className} />;
+  return <img src="/rotary-wheel.svg" alt="" className={className} />;
 }
 
 export function Logo() {

@@ -2,8 +2,8 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, KeyRound, Loader2, Mail } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 
-import { PeopleWheel } from "@/components/brand/PeopleWheel";
 import { Shapes } from "@/components/brand/Shapes";
+import { SpinningWheel } from "@/components/brand/SpinningWheel";
 import { useAppState } from "@/lib/app-state";
 import { useI18n } from "@/lib/i18n";
 
@@ -456,7 +456,7 @@ function LoginPage() {
       <div className="bg-primary relative hidden overflow-hidden lg:block">
         <Shapes />
         <div className="flex h-full items-center justify-center p-10">
-          <PeopleWheel details={false} className="w-full max-w-[36rem]" />
+          <SpinningWheel className="w-full max-w-[32rem]" />
         </div>
       </div>
     </div>

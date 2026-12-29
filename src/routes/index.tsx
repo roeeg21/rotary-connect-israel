@@ -1,13 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
-import { PeopleWheel, type WheelPerson } from "@/components/brand/PeopleWheel";
 import { Shapes } from "@/components/brand/Shapes";
+import { SpinningWheel } from "@/components/brand/SpinningWheel";
 import { PersonAvatar } from "@/components/PersonAvatar";
 import { PersonBadge } from "@/components/PersonRow";
 import { SearchField } from "@/components/SearchField";
-import { useInstantMatches } from "@/components/SearchSuggestions";
 import { members, memberById, type Member } from "@/data/members";
 import { useAppState } from "@/lib/app-state";
 import { useI18n } from "@/lib/i18n";
@@ -48,19 +47,6 @@ function Home() {
   const { recentlyViewed, isGuest } = useAppState();
   const [typed, setTyped] = useState("");
   const [hinted, setHinted] = useState("");
-  const matches = useInstantMatches(hinted || typed);
-  const people = useMemo<WheelPerson[]>(
-    () =>
-      matches.map((r) => ({
-        id: r.id,
-        // Relatives open the profile of the member they belong to
-        profileId: r.type === "family" ? (r.primaryMemberId ?? r.id) : r.id,
-        name: r.name,
-        role: r.jobTitle ?? r.profession,
-        city: r.location,
-      })),
-    [matches],
-  );
   const viewed = recentlyViewed
     .map(memberById)
     .filter((m): m is Member => !!m)
@@ -98,15 +84,11 @@ function Home() {
           </div>
 
           {/* Phone: the top half of a large wheel. Wide screens: the whole wheel. */}
-          <div className="relative -mx-5 mt-6 h-[21.5rem] overflow-hidden sm:-mx-8 sm:h-[25.5rem] lg:mx-0 lg:mt-0 lg:h-auto lg:overflow-visible">
-            <PeopleWheel
-              matches={people}
-              matchCount={matches.length}
-              hideMatches={isGuest}
-              className="absolute top-2 left-1/2 w-[34rem] -translate-x-1/2 sm:w-[42rem] lg:relative lg:top-0 lg:left-0 lg:w-full lg:translate-x-0"
-              detailsClassName="top-[37.5%] sm:top-[36%] lg:top-1/2"
-            />
-          </div>
+          <SpinningWheel
+            pulse={hinted || typed}
+            className="-mx-5 mt-6 h-64 overflow-hidden sm:-mx-8 sm:h-80 lg:mx-0 lg:mt-0 lg:h-auto lg:overflow-visible"
+            wheelClassName="absolute top-0 left-1/2 w-[30rem] -translate-x-1/2 sm:w-[38rem] lg:static lg:w-full lg:translate-x-0"
+          />
         </div>
       </section>
 

@@ -4,6 +4,7 @@ import { History, Search, X } from "lucide-react";
 import { useDeferredValue, useMemo } from "react";
 
 import { PersonAvatar } from "@/components/PersonAvatar";
+import { getRelationshipLabel, type Relationship } from "@/data/family-members";
 import { useAppState } from "@/lib/app-state";
 import { useI18n } from "@/lib/i18n";
 import { smartSearch } from "@/lib/smart-search";
@@ -71,6 +72,10 @@ export function SearchSuggestions({ query, onDone }: { query: string; onDone: ()
       {!isGuest &&
         matches.slice(0, 5).map((r) => {
           const id = r.type === "family" ? (r.primaryMemberId ?? r.id) : r.id;
+          const relation =
+            r.type === "family" && r.relationship && r.primaryMemberName
+              ? `${getRelationshipLabel(r.relationship as Relationship, lang)} ${t("of")} ${r.primaryMemberName[lang]}`
+              : null;
           return (
             <Command.Item
               key={`${r.type}-${r.id}`}
@@ -85,7 +90,9 @@ export function SearchSuggestions({ query, onDone }: { query: string; onDone: ()
               <span className="min-w-0">
                 <span className="block truncate font-semibold">{r.name[lang]}</span>
                 <span className="text-muted-foreground block truncate text-sm">
-                  {r.jobTitle?.[lang] || r.profession?.[lang]}
+                  {[r.jobTitle?.[lang] || r.profession?.[lang], relation]
+                    .filter(Boolean)
+                    .join(", ")}
                 </span>
               </span>
             </Command.Item>
