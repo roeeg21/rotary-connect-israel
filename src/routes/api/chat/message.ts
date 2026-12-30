@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { enforceChatLimits } from "@/lib/chat.functions";
+import { enforceChatLimits } from "@/lib/chat-limits.server";
 import { processChatTurn } from "@/lib/chat-turn.server";
 import type { ChatMessage, ConversationState } from "@/lib/conversation";
 import { processMessageInputSchema } from "@/lib/conversation-validation";

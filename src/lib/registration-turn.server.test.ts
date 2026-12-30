@@ -147,7 +147,10 @@ describe("contradictions and impossible values", () => {
     ["joinYear", "2099", "year is not possible"],
     ["profile.age", "12", "18 or older"],
   ])("refuses %s = %s and asks about just that", async (path, value, text) => {
-    const state = filled("en", required.filter(([key]) => key !== path));
+    const state = filled(
+      "en",
+      required.filter(([key]) => key !== path),
+    );
     const result = await turn(state, `Here you go then: ${value}`, sending(read([[path, value]])));
     expect(result.text).toContain(text);
     expect(result.state.pendingQuestions).toEqual([path]);
@@ -162,7 +165,10 @@ describe("contradictions and impossible values", () => {
         ["profile.dateOfBirth", "1970"],
       ]),
     );
-    const state = filled("en", required.filter(([path]) => path !== "profile.age"));
+    const state = filled(
+      "en",
+      required.filter(([path]) => path !== "profile.age"),
+    );
     const result = await turn(state, "I am 30 years old, born in 1970", sender);
     expect(result.text).toContain("do not match");
     expect(result.state.profile.age).toBeUndefined();
@@ -184,7 +190,10 @@ describe("contradictions and impossible values", () => {
   });
 
   it("confirms an email that was not typed literally", async () => {
-    const state = filled("en", required.filter(([path]) => path !== "profile.email"));
+    const state = filled(
+      "en",
+      required.filter(([path]) => path !== "profile.email"),
+    );
     const sender = sending(read([["profile.email", "dana@example.com"]]));
     const result = await turn(state, "dana at example dot com", sender);
     expect(result.state.profile.email).toBeUndefined();
@@ -204,6 +213,16 @@ describe("answers that need no AI", () => {
     const sender = sending();
     const { state } = await turn(asking(filled("he"), path), message, sender);
     expect(get(state)).toBe(message);
+    expect(sender).not.toHaveBeenCalled();
+  });
+
+  it("matches a bare name to the only open question that takes words", async () => {
+    const sender = sending();
+    const state = asking(filled("he", required.slice(0, 4)), "customClub", "joinYear");
+    const result = await turn(state, "חיפה", sender);
+    expect(result.state.customClub).toBe("חיפה");
+    // Answering one at a time keeps the rest of the list open.
+    expect(result.state.pendingQuestions).toEqual(["joinYear"]);
     expect(sender).not.toHaveBeenCalled();
   });
 
@@ -236,7 +255,10 @@ describe("summary and completion", () => {
   });
 
   it.each(required.map(([path]) => path))("cannot complete without %s", async (path) => {
-    const incomplete = filled("en", required.filter(([key]) => key !== path));
+    const incomplete = filled(
+      "en",
+      required.filter(([key]) => key !== path),
+    );
     const state = { ...incomplete, currentStage: "review" as const, status: "review" as const };
     const result = await turn(state, "finish");
     expect(result.response.nextStage).not.toBe("completed");

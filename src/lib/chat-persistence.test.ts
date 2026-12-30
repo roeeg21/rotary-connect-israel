@@ -174,7 +174,11 @@ describe("parallel and repeated messages", () => {
 
   it("does not merge into the summary while a required detail is missing", () => {
     const before = withValues({ "profile.firstName": "Dana" });
-    const merged = mergeTurn(before, before, { ...before, status: "review", currentStage: "review" });
+    const merged = mergeTurn(before, before, {
+      ...before,
+      status: "review",
+      currentStage: "review",
+    });
     expect(merged.status).toBe("in_progress");
   });
 

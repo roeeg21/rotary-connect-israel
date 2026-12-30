@@ -43,6 +43,9 @@ export type SimpleAnswer = {
 
 const BOOLEAN =
   /^(?:hasSpouse|hasChildren|hasEligibleChildren|profile\.hasHigherEducation|profile\.educationHistory\.\d+\.completedDuringMilitaryService)$/;
+const NUMERIC = /(?:^|\.)(?:age|phone|joinYear|graduationYear)$/;
+const PLAIN_TEXT =
+  /^(?:profile\.(?:firstName|lastName|city|profession)|customClub|spouse\.firstName)$/;
 const NAME = /^[\p{L}][\p{L}'’׳״"-]*$/u;
 /** Words that show the message is a sentence rather than a bare value. */
 const SENTENCE_WORD =
@@ -123,11 +126,8 @@ export function readSimpleAnswer(
       declined: [],
     };
   }
-  if (
-    only &&
-    /^(?:profile\.(?:firstName|lastName|city|profession)|customClub|spouse\.firstName)$/.test(only)
-  ) {
-    return answer(only, text);
-  }
+  // Words cannot answer an open question about a number, so they belong to the only other one.
+  const wordy = pending.filter((path) => !NUMERIC.test(path));
+  if (wordy.length === 1 && PLAIN_TEXT.test(wordy[0]!)) return answer(wordy[0]!, text);
   return undefined;
 }

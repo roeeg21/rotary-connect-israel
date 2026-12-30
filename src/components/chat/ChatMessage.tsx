@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import type { ChatMessage as ChatMessageType } from "@/lib/conversation";
+import { messageText, type ChatMessage as ChatMessageType } from "@/lib/conversation";
 
 interface ChatMessageProps {
   message: ChatMessageType;
@@ -35,7 +35,7 @@ export function ChatMessage({ message, isRTL }: ChatMessageProps) {
 
         {/* Message content with proper text direction */}
         <div className={cn("whitespace-pre-wrap select-text", isRTL ? "text-right" : "text-left")}>
-          {message.content}
+          {messageText(message)}
         </div>
 
         {/* Timestamp */}

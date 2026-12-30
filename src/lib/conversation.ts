@@ -422,6 +422,12 @@ export function createMessage(
   };
 }
 
+/** The chat page shows the summary as an editable list, so there the message only introduces it. */
+export function messageText(message: ChatMessage): string {
+  const { kind, intro } = message.metadata ?? {};
+  return kind === "review" && typeof intro === "string" ? intro : message.content;
+}
+
 // Stage progression logic (aligned with 9-step form)
 export const STAGE_ORDER = [
   "welcome",

@@ -5,7 +5,7 @@ interface QuickRepliesProps {
   replies: QuickReply[];
   onSelect: (reply: QuickReply) => void;
   isRTL: boolean;
-  disabled?: boolean;
+  disabled?: boolean | undefined;
 }
 
 export function QuickReplies({ replies, onSelect, isRTL, disabled }: QuickRepliesProps) {

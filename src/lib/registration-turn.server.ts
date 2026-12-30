@@ -390,7 +390,11 @@ export async function processRegistrationTurn(
   const understood = savedSomething || declined.length > 0 || newIssues.length > 0;
   if (understood) {
     // Each question gets one turn. What stays open is listed once more before the summary.
-    state = postpone(state, asked, newIssues);
+    // Someone who answers a list one bare value at a time is not avoiding the rest of it.
+    const stillAnswering = simple?.updates.length
+      ? missingRequired(state).map((question) => question.key)
+      : [];
+    state = postpone(state, asked, [...newIssues, ...stillAnswering]);
   }
   const acknowledgement = isFallback
     ? savedSomething

@@ -128,3 +128,4 @@ export const editDetailInputSchema = z.object({
   value: z.string().max(2000),
   state: conversationStateSchema,
 });
+export type ConversationStateInput = z.input<typeof conversationStateSchema>;

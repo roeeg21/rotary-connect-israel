@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { enforceChatLimits } from "./chat-limits.server";
 import { getLatestConversationSession, type ChatSessionDocument } from "./chat.server";
 import { editRegistrationDetail, processChatTurn } from "./chat-turn.server";
 import type { ConversationState } from "./conversation";
@@ -8,11 +9,6 @@ import { getCollection, isDatabaseConfigured } from "./mongo.server";
 import { enforceIpLimit, enforceLimit, LIMITS } from "./rate-limit.server";
 import { findRegistrationOwner, requireRegistrationOwner } from "./registration-owner.server";
 import { safely } from "./safely.server";
-
-export async function enforceChatLimits(): Promise<void> {
-  await enforceIpLimit(LIMITS.chatPerIp);
-  await enforceLimit(LIMITS.chatPerOwner, requireRegistrationOwner());
-}
 
 /** One chat message in, one reply and the updated state out. */
 export const processMessage = createServerFn({ method: "POST" })
