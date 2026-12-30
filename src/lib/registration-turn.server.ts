@@ -306,7 +306,7 @@ const isHomeNotClub = (item: InterviewUpdate, message: string, state: Conversati
   /\b(?:live|living|moved|home|city)\b|(?:^|\s)(?:גר|גרה|מתגורר|מתגוררת|עברתי|עיר)(?=\s|$)/i.test(
     message,
   ) &&
-  !/club|rotary|מועדון|רוטרי/i.test(message);
+  !/club|rotary|\bmember\b|מועדון|רוטרי|(?:^|\s)(?:חבר|חברה|חברת)(?=\s|$)/i.test(message);
 
 /** What a message may change. applyInterviewUpdates then checks every field name and type. */
 const WRITABLE_PATH =
@@ -379,8 +379,13 @@ export async function processRegistrationTurn(
   const updates = reading.updates
     .map((item) => ({ path: canonicalizeInterviewPath(item.path), value: item.value }))
     .filter((item) => WRITABLE_PATH.test(item.path) && !unclear.includes(item.path))
-    .map((item) =>
-      isHomeNotClub(item, message, state) ? { ...item, path: "profile.city" } : item,
+    .map((item, _, all) =>
+      isHomeNotClub(item, message, state) && !all.some(({ path }) => path === "profile.city")
+        ? {
+            path: "profile.city",
+            value: String(item.value).replace(/^(?:rotary(?: club(?: of)?)?|רוטרי)\s+/i, ""),
+          }
+        : item,
     );
   const ungrounded = simple || isFallback ? [] : findUngrounded(message, updates);
   const checked = checkUpdates(

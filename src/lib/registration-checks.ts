@@ -10,7 +10,8 @@ import {
   type InterviewUpdate,
 } from "./registration-interview";
 
-const EMAIL = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;.]{2,}$/;
+/** Brackets and dots of the "hidden detail" mark are refused too, so a cut address is asked again. */
+const EMAIL = /^[^\s@,;[\]•]+@[^\s@,;[\]•]+\.[^\s@,;.[\]•]{2,}$/;
 /** Rotary was founded in 1905. */
 const FIRST_ROTARY_YEAR = 1905;
 const YEAR_RANGE: Record<string, (now: number) => [number, number]> = {

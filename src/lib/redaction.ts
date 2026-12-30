@@ -23,6 +23,15 @@ const LINK = "(?:\\s*(?:is|are|my|שלי|היא|הוא|זה|[:=\\-–]))*\\s*";
 /** A landline in one block looks like an ID number, unless the sentence is about a phone. */
 const PHONE_CONTEXT = /phone|mobile|call|tel\b|טלפון|נייד|להתקשר/i;
 
+/** Digits in an email address, such as dana123456782@example.com, are not a card or an ID. */
+function isInEmail(match: string, offset: number, whole: string): boolean {
+  return (
+    !/\s/.test(match) &&
+    (/^[\w.%+-]*@[\w-]+\.\w/.test(whole.slice(offset + match.length)) ||
+      /[\w%+-]@[\w.-]*$/.test(whole.slice(0, offset)))
+  );
+}
+
 export function redactSensitive(message: string): string {
   return message
     .replace(/\b(?:sk|pk|rk)[-_][A-Za-z0-9_-]{16,}/g, REDACTED)
@@ -42,11 +51,11 @@ export function redactSensitive(message: string): string {
       new RegExp(`(^|[^\\p{L}])(${ID_WORD}${LINK})\\d[\\d -]{6,10}\\d(?!\\d)`, "giu"),
       `$1$2${REDACTED}`,
     )
-    .replace(/(?<![\d+])\d(?:[ -]?\d){12,18}(?!\d)/g, (match) =>
-      passesLuhn(match.replace(/\D/g, "")) ? REDACTED : match,
+    .replace(/(?<![\d+])\d(?:[ -]?\d){12,18}(?!\d)/g, (match, offset: number, whole: string) =>
+      passesLuhn(match.replace(/\D/g, "")) && !isInEmail(match, offset, whole) ? REDACTED : match,
     )
     .replace(/(?<![\d+-])\d{9}(?![\d-])/g, (match, offset: number, whole: string) => {
-      if (!passesLuhn(match)) return match;
+      if (!passesLuhn(match) || isInEmail(match, offset, whole)) return match;
       const before = whole.slice(Math.max(0, offset - 40), offset);
       return /^0[2-489]/.test(match) && PHONE_CONTEXT.test(before) ? match : REDACTED;
     });

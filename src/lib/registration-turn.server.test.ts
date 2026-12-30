@@ -142,6 +142,18 @@ describe("understanding messages", () => {
     },
   );
 
+  it.each([
+    ["en", "Actually I live in Haifa, but I'm a member in Acre, not Haifa", "Rotary Acre"],
+    ["he", "בעצם אני גרה בחיפה, אבל אני חברה בעכו ולא בחיפה", "רוטרי עכו"],
+  ] as const)(
+    "changes the club when the message is about membership (%s)",
+    async (lang, message, club) => {
+      const { state } = await turn(filled(lang), message, sending(read([["customClub", club]])));
+      expect(state.customClub).toBe(club);
+      expect(state.profile.city).not.toBe(club);
+    },
+  );
+
   it("names the detail that a correction replaced", async () => {
     const sender = sending(read([["customClub", "Acre"]]));
     const { state, text } = await turn(filled(), "Sorry, my club is Acre", sender);
@@ -394,6 +406,29 @@ describe("safety", () => {
     "dana1980@example.com",
   ])("leaves ordinary details alone: %s", (message) => {
     expect(redactSensitive(message)).toBe(message);
+  });
+});
+
+describe("email addresses with long numbers", () => {
+  it.each([
+    "ofra1798646583649@example.com",
+    "dana123456782@example.com",
+    "my email is 123456782@example.com",
+  ])("keeps %s whole", (message) => expect(redactSensitive(message)).toBe(message));
+
+  it("still hides a card or an ID next to an address", () => {
+    expect(redactSensitive("123456782 dana@example.com")).toBe(`${REDACTED} dana@example.com`);
+    expect(redactSensitive("dana@example.com 123456782")).toBe(`dana@example.com ${REDACTED}`);
+  });
+
+  it("asks again when part of an address was hidden", async () => {
+    const reply = read([["profile.email", `dana${REDACTED}@example.com`]]);
+    const { state } = await turn(
+      createInitialState("test-session", "en"),
+      `My email is dana${REDACTED}@example.com`,
+      sending(reply),
+    );
+    expect(state.profile.email).toBeFalsy();
   });
 });
 
