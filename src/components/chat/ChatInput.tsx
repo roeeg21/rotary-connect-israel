@@ -47,7 +47,8 @@ export function ChatInput({
     const textarea = textareaRef.current;
     if (!textarea) return;
     textarea.style.height = "auto";
-    textarea.style.height = `${Math.min(textarea.scrollHeight, 160)}px`;
+    // An empty box stays one line tall, even when its hint is too long for a narrow phone.
+    if (value) textarea.style.height = `${Math.min(textarea.scrollHeight, 160)}px`;
   }, [value]);
 
   const canSend = !!value.trim() && !disabled && !isLoading && !isVoiceActive;
@@ -61,8 +62,8 @@ export function ChatInput({
       ? "מקשיבים..."
       : "Listening..."
     : isRTL
-      ? "הקלידו את התשובה שלכם..."
-      : "Type your answer...";
+      ? "הקלידו תשובה..."
+      : "Type an answer...";
 
   return (
     <div className="border-t border-border bg-card px-4 py-3">

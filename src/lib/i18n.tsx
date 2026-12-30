@@ -203,7 +203,7 @@ const dict: Dict = {
   startOver: { he: "התחלה מחדש", en: "Start over" },
   preferTraditional: { he: "מעדיפים טופס מסורתי?", en: "Prefer a traditional form?" },
   clickHere: { he: "לחצו כאן", en: "Click here" },
-  typingPlaceholder: { he: "הקלידו את התשובה שלכם...", en: "Type your answer..." },
+  typingPlaceholder: { he: "הקלידו תשובה...", en: "Type an answer..." },
   enterToSend: {
     he: "Enter לשליחה · Shift+Enter לשורה חדשה",
     en: "Enter to send · Shift+Enter for new line",
