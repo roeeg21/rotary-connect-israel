@@ -1,60 +1,38 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { verifyOTP } from "../../../lib/otp.server";
+import { z } from "zod";
+
+import { recordVerifiedEmail, signInWithVerifiedEmail } from "@/lib/accounts.server";
+import { CODE_LENGTH } from "@/lib/auth-shared";
+import { assertSameOrigin, errorResponse, PublicError, readJson } from "@/lib/http.server";
+import { verifyCode } from "@/lib/otp.server";
+import { requireRegistrationOwner } from "@/lib/registration-owner.server";
+
+const schema = z.object({
+  sessionKey: z.string().min(1).max(100),
+  code: z
+    .string()
+    .trim()
+    .regex(new RegExp(`^\\d{${CODE_LENGTH}}$`)),
+});
 
 export const Route = createFileRoute("/api/auth/verify-otp")({
   server: {
     handlers: {
       POST: async ({ request }) => {
         try {
-          const body = await request.json();
-          const { sessionKey, code } = body as { sessionKey: string; code: string };
-
-          if (!sessionKey || typeof sessionKey !== "string") {
-            return new Response(JSON.stringify({ success: false, error: "Session key is required" }), {
-              status: 400,
-              headers: { "Content-Type": "application/json" },
-            });
+          assertSameOrigin(request);
+          const parsed = schema.safeParse(await readJson(request, 2_000));
+          if (!parsed.success) {
+            throw new PublicError("code_wrong", `Code must be ${CODE_LENGTH} digits`);
           }
-
-          if (!code || typeof code !== "string") {
-            return new Response(JSON.stringify({ success: false, error: "Code is required" }), {
-              status: 400,
-              headers: { "Content-Type": "application/json" },
-            });
-          }
-
-          // Validate code format (4 digits)
-          if (!/^\d{4}$/.test(code.trim())) {
-            return new Response(JSON.stringify({ success: false, error: "Code must be 4 digits" }), {
-              status: 400,
-              headers: { "Content-Type": "application/json" },
-            });
-          }
-
-          const result = await verifyOTP(sessionKey, code);
-
-          if (!result.success) {
-            return new Response(JSON.stringify({ success: false, error: result.error }), {
-              status: 400,
-              headers: { "Content-Type": "application/json" },
-            });
-          }
-
-          // Return success with user email
-          return new Response(
-            JSON.stringify({
-              success: true,
-              email: result.email,
-              message: "Code verified successfully",
-            }),
-            { status: 200, headers: { "Content-Type": "application/json" } }
-          );
+          const { sessionKey, code } = parsed.data;
+          const email = await verifyCode(sessionKey, code, "sign-in");
+          const user = await signInWithVerifiedEmail(email);
+          // No account yet: the proven address carries over to registration in this browser.
+          if (!user) await recordVerifiedEmail(requireRegistrationOwner(), email);
+          return Response.json({ success: true, email, user });
         } catch (error) {
-          console.error("Verify OTP error:", error);
-          return new Response(JSON.stringify({ success: false, error: "Failed to verify code" }), {
-            status: 500,
-            headers: { "Content-Type": "application/json" },
-          });
+          return errorResponse(error, "verify-code");
         }
       },
     },

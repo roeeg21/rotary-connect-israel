@@ -1,53 +1,30 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { verifyPassword } from "../../../lib/password.server";
+import { z } from "zod";
+
+import { signInWithPassword } from "@/lib/accounts.server";
+import { normalizeEmail } from "@/lib/auth-shared";
+import { assertSameOrigin, errorResponse, PublicError, readJson } from "@/lib/http.server";
+import { enforceIpLimit, enforceLimit, LIMITS } from "@/lib/rate-limit.server";
+
+const schema = z.object({ email: z.string().max(254), password: z.string().min(1).max(200) });
 
 export const Route = createFileRoute("/api/auth/verify-password")({
   server: {
     handlers: {
       POST: async ({ request }) => {
         try {
-          const body = await request.json();
-          const { email, password } = body as { email: string; password: string };
-
-          if (!email || typeof email !== "string") {
-            return new Response(JSON.stringify({ success: false, error: "Email is required" }), {
-              status: 400,
-              headers: { "Content-Type": "application/json" },
-            });
+          assertSameOrigin(request);
+          const parsed = schema.safeParse(await readJson(request, 2_000));
+          const email = parsed.success && normalizeEmail(parsed.data.email);
+          if (!parsed.success || !email) {
+            throw new PublicError("wrong_credentials", "Incorrect email or password.", 401);
           }
-
-          if (!password || typeof password !== "string") {
-            return new Response(JSON.stringify({ success: false, error: "Password is required" }), {
-              status: 400,
-              headers: { "Content-Type": "application/json" },
-            });
-          }
-
-          const result = await verifyPassword(email, password);
-
-          if (!result.success) {
-            return new Response(JSON.stringify({ success: false, error: result.error }), {
-              status: 401,
-              headers: { "Content-Type": "application/json" },
-            });
-          }
-
-          // Return success with user info
-          return new Response(
-            JSON.stringify({
-              success: true,
-              email: result.email,
-              user: result.user,
-              message: "Password verified successfully",
-            }),
-            { status: 200, headers: { "Content-Type": "application/json" } }
-          );
+          await enforceIpLimit(LIMITS.passwordPerIp);
+          await enforceLimit(LIMITS.passwordPerEmail, email);
+          const user = await signInWithPassword(email, parsed.data.password);
+          return Response.json({ success: true, email: user.email, user });
         } catch (error) {
-          console.error("Verify password error:", error);
-          return new Response(JSON.stringify({ success: false, error: "Failed to verify password" }), {
-            status: 500,
-            headers: { "Content-Type": "application/json" },
-          });
+          return errorResponse(error, "verify-password");
         }
       },
     },

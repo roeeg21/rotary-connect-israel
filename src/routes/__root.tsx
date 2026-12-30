@@ -17,6 +17,7 @@ import { BottomNav } from "@/components/layout/BottomNav";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { AppStateProvider } from "@/lib/app-state";
 import { I18nProvider, useI18n } from "@/lib/i18n";
+import { contentSecurityPolicy } from "@/lib/security-headers";
 import { Toaster } from "@/components/ui/sonner";
 
 // These two can render outside the language provider, so they carry both languages.
@@ -69,6 +70,7 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  headers: ({ ssr }) => ({ "Content-Security-Policy": contentSecurityPolicy(ssr?.nonce) }),
   head: () => ({
     meta: [
       { charSet: "utf-8" },
@@ -121,19 +123,6 @@ function RootShell({ children }: { children: ReactNode }) {
       <body>
         {children}
         <Scripts />
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
-              if ('serviceWorker' in navigator) {
-                window.addEventListener('load', () => {
-                  navigator.serviceWorker.register('/sw.js')
-                    .then(reg => console.log('SW registered'))
-                    .catch(err => console.log('SW registration failed:', err));
-                });
-              }
-            `,
-          }}
-        />
       </body>
     </html>
   );

@@ -1,169 +1,106 @@
-/**
- * Registration Functions
- *
- * Server functions for registration draft management.
- * These functions are called from the client via useServerFn.
- */
-
+/** Server functions behind the registration pages. Ownership always comes from the HttpOnly cookie. */
 import { createServerFn } from "@tanstack/react-start";
-import type { RegistrationData, RegistrationStep, RegistrationDraft } from "./registration-schema";
-import * as registrationService from "./registration-service.server";
+import { z } from "zod";
+import { CODE_LENGTH } from "./auth-shared";
+import { finishRegistration, recordVerifiedEmail } from "./accounts.server";
+import { sendCode, verifyCode } from "./otp.server";
+import { enforceIpLimit, enforceLimit, LIMITS } from "./rate-limit.server";
+import { draftIdSchema, privacyChoicesSchema, stepSchema } from "./registration-input";
+import { requireRegistrationOwner, rotateRegistrationOwner } from "./registration-owner.server";
+import * as drafts from "./registration-service.server";
+import { safely } from "./safely.server";
 
-/**
- * Create a new registration draft
- */
+const methodSchema = z.enum(["form", "chat"]);
+
+async function limitedOwner(): Promise<string> {
+  const owner = requireRegistrationOwner();
+  await enforceIpLimit(LIMITS.draftPerIp);
+  await enforceLimit(LIMITS.draftPerOwner, owner);
+  return owner;
+}
+
 export const createDraft = createServerFn({ method: "POST" })
-  .validator(
-    (data: {
-      method: "form" | "chat";
-      email?: string;
-      sessionId?: string;
-      initialData?: Partial<RegistrationData>;
-    }) => data
-  )
-  .handler(async ({ data }) => {
-    const draft = await registrationService.createDraft(
-      data.method,
-      data.email,
-      data.sessionId,
-      data.initialData
-    );
-    return draft;
-  });
+  .validator(z.object({ method: methodSchema, initialData: z.unknown().optional() }))
+  .handler(({ data }) =>
+    safely("create-draft", async () =>
+      drafts.createDraft(await limitedOwner(), data.method, data.initialData),
+    ),
+  );
 
-/**
- * Get draft by ID
- */
-export const getDraftById = createServerFn({ method: "POST" })
-  .validator((data: { id: string }) => data)
-  .handler(async ({ data }) => {
-    const draft = await registrationService.getDraftById(data.id);
-    return draft;
-  });
+/** The draft of this browser: a specific one, or the latest. There is no lookup by email. */
+export const getMyDraft = createServerFn({ method: "POST" })
+  .validator(z.object({ id: draftIdSchema.optional() }))
+  .handler(({ data }) =>
+    safely("get-draft", async () => {
+      const owner = await limitedOwner();
+      return data.id ? drafts.getDraft(owner, data.id) : drafts.getLatestDraft(owner);
+    }),
+  );
 
-/**
- * Get draft by email (for resuming registration)
- */
-export const getDraftByEmail = createServerFn({ method: "POST" })
-  .validator((data: { email: string }) => data)
-  .handler(async ({ data }) => {
-    const draft = await registrationService.getDraftByEmail(data.email);
-    return draft;
-  });
-
-/**
- * Get draft by session ID (for chat registration)
- */
-export const getDraftBySessionId = createServerFn({ method: "POST" })
-  .validator((data: { sessionId: string }) => data)
-  .handler(async ({ data }) => {
-    const draft = await registrationService.getDraftBySessionId(data.sessionId);
-    return draft;
-  });
-
-/**
- * Update draft data
- */
 export const updateDraft = createServerFn({ method: "POST" })
   .validator(
-    (data: {
-      id: string;
-      updates: {
-        data?: Partial<RegistrationData>;
-        currentStep?: RegistrationStep;
-        completedSteps?: RegistrationStep[];
-        email?: string;
-        sessionId?: string;
-        registrationMethod?: "form" | "chat";
-      };
-    }) => data
+    z.object({
+      id: draftIdSchema,
+      version: z.number().int().positive(),
+      updates: z.object({
+        data: z.unknown().optional(),
+        currentStep: stepSchema.optional(),
+        completedSteps: z.array(stepSchema).max(20).optional(),
+        registrationMethod: methodSchema.optional(),
+      }),
+    }),
   )
-  .handler(async ({ data }) => {
-    const draft = await registrationService.updateDraft(data.id, data.updates);
-    return draft;
-  });
+  .handler(({ data }) =>
+    safely("update-draft", async () =>
+      drafts.updateDraft(await limitedOwner(), data.id, data.version, data.updates),
+    ),
+  );
 
-/**
- * Patch draft data (incremental update)
- */
-export const patchDraftData = createServerFn({ method: "POST" })
-  .validator((data: { id: string; partialData: Partial<RegistrationData> }) => data)
-  .handler(async ({ data }) => {
-    const draft = await registrationService.patchDraftData(data.id, data.partialData);
-    return draft;
-  });
+export const sendRegistrationCode = createServerFn({ method: "POST" })
+  .validator(z.object({ email: z.string().max(254) }))
+  .handler(({ data }) =>
+    safely("registration-code", () =>
+      sendCode(data.email, "registration", requireRegistrationOwner()),
+    ),
+  );
 
-/**
- * Mark step as complete
- */
-export const completeStep = createServerFn({ method: "POST" })
-  .validator((data: { id: string; step: RegistrationStep }) => data)
-  .handler(async ({ data }) => {
-    const draft = await registrationService.completeStep(data.id, data.step);
-    return draft;
-  });
-
-/**
- * Delete draft
- */
-export const deleteDraft = createServerFn({ method: "POST" })
-  .validator((data: { id: string }) => data)
-  .handler(async ({ data }) => {
-    const success = await registrationService.deleteDraft(data.id);
-    return { success };
-  });
-
-/**
- * Switch registration method (form ↔ chat)
- */
-export const switchRegistrationMethod = createServerFn({ method: "POST" })
+export const verifyRegistrationCode = createServerFn({ method: "POST" })
   .validator(
-    (data: { id: string; newMethod: "form" | "chat"; sessionId?: string }) => data
+    z.object({
+      sessionKey: z.string().max(100),
+      code: z.string().regex(new RegExp(`^\\d{${CODE_LENGTH}}$`)),
+    }),
   )
-  .handler(async ({ data }) => {
-    const draft = await registrationService.switchRegistrationMethod(
-      data.id,
-      data.newMethod,
-      data.sessionId
-    );
-    return draft;
-  });
+  .handler(({ data }) =>
+    safely("verify-registration-code", async () => {
+      const owner = requireRegistrationOwner();
+      const email = await verifyCode(data.sessionKey, data.code, "registration", owner);
+      await recordVerifiedEmail(owner, email);
+      return { email };
+    }),
+  );
 
-/**
- * Complete registration and create user account
- */
 export const completeRegistration = createServerFn({ method: "POST" })
-  .validator((data: { draftId: string; password?: string }) => data)
-  .handler(async ({ data }) => {
-    const result = await registrationService.completeRegistration(
-      data.draftId,
-      data.password
-    );
-    return result;
-  });
-
-/**
- * Validate draft and get status
- */
-export const validateDraft = createServerFn({ method: "POST" })
-  .validator((data: { id: string }) => data)
-  .handler(async ({ data }) => {
-    const draft = await registrationService.getDraftById(data.id);
-    if (!draft) {
-      return { isValid: false, error: "Draft not found" };
-    }
-    return registrationService.validateDraft(draft);
-  });
-
-/**
- * Get draft summary for display
- */
-export const getDraftSummary = createServerFn({ method: "POST" })
-  .validator((data: { id: string; language?: "he" | "en" }) => data)
-  .handler(async ({ data }) => {
-    const draft = await registrationService.getDraftById(data.id);
-    if (!draft) {
-      return { sections: [] };
-    }
-    return registrationService.getDraftSummary(draft, data.language || "he");
-  });
+  .validator(
+    z.object({
+      source: z.discriminatedUnion("type", [
+        z.object({ type: z.literal("form"), draftId: draftIdSchema }),
+        z.object({ type: z.literal("chat"), sessionId: draftIdSchema }),
+      ]),
+      password: z.string().max(200).optional(),
+      privacy: privacyChoicesSchema,
+      consent: z.object({
+        dataAccuracy: z.boolean(),
+        privacyNotice: z.boolean(),
+        familyDataProcessing: z.boolean(),
+      }),
+    }),
+  )
+  .handler(({ data }) =>
+    safely("complete-registration", async () => {
+      await enforceIpLimit(LIMITS.completePerIp);
+      const account = await finishRegistration(requireRegistrationOwner(), data);
+      rotateRegistrationOwner();
+      return account;
+    }),
+  );

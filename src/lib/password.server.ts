@@ -1,208 +1,74 @@
-/**
- * Password Service
- * Handles password hashing and verification for user authentication
- */
+/** Password hashing. New hashes use scrypt; the two older formats still verify and are upgraded. */
+import {
+  createHash,
+  pbkdf2,
+  randomBytes,
+  scrypt,
+  timingSafeEqual,
+  type ScryptOptions,
+} from "node:crypto";
+import { promisify } from "node:util";
 
-import { MongoClient, ServerApiVersion, type Collection } from "mongodb";
+const scryptAsync = promisify<string, Buffer, number, ScryptOptions, Buffer>(scrypt);
+const pbkdf2Async = promisify(pbkdf2);
 
-// User document type with password
-type UserWithPassword = {
-  email: string;
-  emailLower: string;
-  passwordHash?: string;
-  firstName?: string;
-  lastName?: string;
-  club?: string;
-  createdAt: Date;
-  updatedAt: Date;
-};
+import { MIN_PASSWORD_LENGTH } from "./auth-shared";
+export const MAX_PASSWORD_LENGTH = 128;
+const COST = { N: 2 ** 15, r: 8, p: 3 };
+const COMMON = new Set(
+  "password password1 password123 12345678 123456789 1234567890 qwertyui qwerty123 11111111 00000000 iloveyou rotary123 rotary2490 abcd1234 abc12345".split(
+    " ",
+  ),
+);
 
-type MongoCache = {
-  clientPromise?: Promise<MongoClient>;
-  uri?: string;
-};
-
-const mongoCache = globalThis as typeof globalThis & {
-  __rotaryMongoCache?: MongoCache;
-};
-
-function getMongoCache() {
-  mongoCache.__rotaryMongoCache ??= {};
-  return mongoCache.__rotaryMongoCache;
+export type PasswordProblem = "too_short" | "too_long" | "too_common";
+export function passwordProblem(password: string): PasswordProblem | undefined {
+  if (password.length < MIN_PASSWORD_LENGTH) return "too_short";
+  if (password.length > MAX_PASSWORD_LENGTH) return "too_long";
+  if (COMMON.has(password.toLowerCase()) || new Set(password).size < 3) return "too_common";
+  return undefined;
 }
 
-function getMongoConfig() {
-  const uri = process.env.MONGODB_URI;
-  if (!uri) {
-    throw new Error("Missing MONGODB_URI environment variable.");
+const derive = (password: string, salt: Buffer, { N, r, p }: typeof COST) =>
+  scryptAsync(password.normalize("NFKC"), salt, 32, { N, r, p, maxmem: 256 * N * r });
+
+export async function hashPassword(password: string): Promise<string> {
+  const salt = randomBytes(16);
+  const hash = await derive(password, salt, COST);
+  return `scrypt$${COST.N}$${COST.r}$${COST.p}$${salt.toString("base64")}$${hash.toString("base64")}`;
+}
+
+const equal = (a: Buffer, b: Buffer) => a.length === b.length && timingSafeEqual(a, b);
+
+export async function checkPassword(
+  password: string,
+  stored: string,
+): Promise<{ valid: boolean; needsUpgrade: boolean }> {
+  if (password.length > MAX_PASSWORD_LENGTH) return { valid: false, needsUpgrade: false };
+  if (stored.startsWith("scrypt$")) {
+    const [, N, r, p, salt, hash] = stored.split("$");
+    const cost = { N: Number(N), r: Number(r), p: Number(p) };
+    const actual = await derive(password, Buffer.from(salt!, "base64"), cost);
+    const valid = equal(actual, Buffer.from(hash!, "base64"));
+    return { valid, needsUpgrade: valid && (cost.N !== COST.N || cost.p !== COST.p) };
   }
-
-  return {
-    uri,
-    dbName: process.env.MONGODB_DB_NAME || "rotary_connect_israel",
-  };
-}
-
-async function getMongoClient(uri: string) {
-  const cache = getMongoCache();
-
-  if (!cache.clientPromise || cache.uri !== uri) {
-    const client = new MongoClient(uri, {
-      serverApi: {
-        version: ServerApiVersion.v1,
-        strict: true,
-        deprecationErrors: true,
-      },
-    });
-
-    cache.uri = uri;
-    cache.clientPromise = client.connect();
+  // Unsalted SHA-256, written by the first version of password sign-in.
+  if (/^[0-9a-f]{64}$/.test(stored)) {
+    const actual = createHash("sha256").update(password).digest();
+    const valid = equal(actual, Buffer.from(stored, "hex"));
+    return { valid, needsUpgrade: valid };
   }
-
-  return cache.clientPromise;
+  // PBKDF2 (16-byte salt followed by the hash), written by the registration form.
+  const combined = Buffer.from(stored, "base64");
+  if (combined.length !== 48) return { valid: false, needsUpgrade: false };
+  const actual = await pbkdf2Async(password, combined.subarray(0, 16), 100_000, 32, "sha256");
+  const valid = equal(actual, combined.subarray(16));
+  return { valid, needsUpgrade: valid };
 }
 
-async function getUsersCollection(): Promise<Collection<UserWithPassword>> {
-  const { uri, dbName } = getMongoConfig();
-  const client = await getMongoClient(uri);
-  return client.db(dbName).collection<UserWithPassword>("users");
-}
-
-/**
- * Simple hash function for password (using Web Crypto API)
- * For production, consider using bcrypt or argon2
- */
-async function hashPassword(password: string): Promise<string> {
-  const encoder = new TextEncoder();
-  const data = encoder.encode(password);
-  const hashBuffer = await crypto.subtle.digest("SHA-256", data);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-/**
- * Verify password against stored hash
- */
-async function comparePassword(password: string, hash: string): Promise<boolean> {
-  const inputHash = await hashPassword(password);
-  return inputHash === hash;
-}
-
-/**
- * Verify user password
- */
-export async function verifyPassword(
-  email: string,
-  password: string
-): Promise<{
-  success: boolean;
-  email?: string;
-  user?: { firstName: string; lastName: string; club: string };
-  error?: string;
-}> {
-  const normalizedEmail = email.toLowerCase().trim();
-
-  // Validate email format
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  if (!emailRegex.test(normalizedEmail)) {
-    return { success: false, error: "Invalid email format" };
-  }
-
-  try {
-    const collection = await getUsersCollection();
-    const user = await collection.findOne({ emailLower: normalizedEmail });
-
-    if (!user) {
-      return { success: false, error: "User not found. Please register first." };
-    }
-
-    if (!user.passwordHash) {
-      return { success: false, error: "No password set. Please use one-time code to login." };
-    }
-
-    const isValid = await comparePassword(password, user.passwordHash);
-
-    if (!isValid) {
-      return { success: false, error: "Incorrect password. Please try again." };
-    }
-
-    return {
-      success: true,
-      email: user.email,
-      user: {
-        firstName: user.firstName || "",
-        lastName: user.lastName || "",
-        club: user.club || "",
-      },
-    };
-  } catch (error) {
-    console.error("Password verification error:", error);
-    return { success: false, error: "Failed to verify password. Please try again." };
-  }
-}
-
-/**
- * Set or update user password
- */
-export async function setPassword(
-  email: string,
-  password: string
-): Promise<{ success: boolean; error?: string }> {
-  const normalizedEmail = email.toLowerCase().trim();
-
-  // Validate password
-  if (!password || password.length < 6) {
-    return { success: false, error: "Password must be at least 6 characters" };
-  }
-
-  try {
-    const collection = await getUsersCollection();
-    const passwordHash = await hashPassword(password);
-    const now = new Date();
-
-    const result = await collection.updateOne(
-      { emailLower: normalizedEmail },
-      {
-        $set: {
-          passwordHash,
-          updatedAt: now,
-        },
-        $setOnInsert: {
-          email: normalizedEmail,
-          emailLower: normalizedEmail,
-          createdAt: now,
-        },
-      },
-      { upsert: true }
-    );
-
-    if (result.matchedCount === 0 && result.upsertedCount === 0) {
-      return { success: false, error: "Failed to set password" };
-    }
-
-    return { success: true };
-  } catch (error) {
-    console.error("Set password error:", error);
-    return { success: false, error: "Failed to set password. Please try again." };
-  }
-}
-
-/**
- * Check if user has a password set
- */
-export async function hasPassword(email: string): Promise<boolean> {
-  const normalizedEmail = email.toLowerCase().trim();
-
-  try {
-    const collection = await getUsersCollection();
-    const user = await collection.findOne(
-      { emailLower: normalizedEmail },
-      { projection: { passwordHash: 1 } }
-    );
-
-    return !!user?.passwordHash;
-  } catch (error) {
-    console.error("Check password error:", error);
-    return false;
-  }
+let decoy: Promise<string> | undefined;
+/** Spends the same time when there is no account, so timing does not reveal who is registered. */
+export async function checkAgainstDecoy(password: string): Promise<void> {
+  decoy ??= hashPassword(randomBytes(16).toString("hex"));
+  await checkPassword(password, await decoy);
 }

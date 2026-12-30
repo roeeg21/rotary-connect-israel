@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { ChatMessage, ConversationState } from "./conversation";
 
 export const conversationMemorySchema = z.object({
-  facts: z.record(z.string()).default({}),
+  facts: z.record(z.string(), z.string()).default({}),
   // Keep original user statements as well: extraction failures must never erase facts.
   statements: z.array(z.object({ id: z.string(), content: z.string() })).default([]),
   askedFields: z.array(z.string()).default([]),

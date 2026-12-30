@@ -27,7 +27,7 @@ export const conversationStateSchema = z.object({
       return age !== undefined && age >= MIN_CHILD_AGE;
     }),
   ),
-  networkingPreferences: z.record(z.unknown()).default({}),
+  networkingPreferences: z.record(z.string(), z.unknown()).default({}),
   clubId: z.string().optional(),
   customClub: z.string().optional(),
   previousClub: z.string().optional(),
@@ -38,7 +38,7 @@ export const conversationStateSchema = z.object({
   hasChildren: z.boolean().optional(),
   hasEligibleChildren: z.boolean().optional(),
   skippedFields: z.array(z.string()).default([]),
-  consent: z.record(z.boolean()).default({}),
+  consent: z.record(z.string(), z.boolean()).default({}),
   emailVerification: z
     .object({
       status: z.enum(["pending", "sent", "verified", "failed"]),
