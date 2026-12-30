@@ -3,9 +3,9 @@
  * are stored only as keyed hashes, expire after ten minutes and allow five attempts.
  */
 import { randomInt } from "node:crypto";
-import { Resend } from "resend";
 import { isLocalEnvironment, keyedHash } from "./app-env.server";
 import { hashToken, newToken } from "./cookies.server";
+import { isEmailConfigured, sendEmail } from "./email.server";
 import { logError, PublicError } from "./http.server";
 import { getCollection } from "./mongo.server";
 import {
@@ -30,11 +30,6 @@ type CodeDocument = {
   attempts: number;
   expiresAt: Date;
 };
-
-export function isEmailConfigured(): boolean {
-  const key = process.env["RESEND_API_KEY"];
-  return !!key && key !== "re_your_api_key_here";
-}
 
 const hashCode = (id: string, code: string) => keyedHash("one-time-code", `${id}:${code}`);
 
@@ -65,14 +60,11 @@ export async function sendCode(
   });
 
   if (isEmailConfigured()) {
-    const { error } = await new Resend(process.env["RESEND_API_KEY"]).emails.send({
-      from: process.env["RESEND_FROM_EMAIL"] || "noreply@rotary-connect.co.il",
-      to: email,
-      ...codeEmail(code),
-    });
-    if (error) {
+    try {
+      await sendEmail(email, codeEmail(code));
+    } catch (error) {
       await codes.deleteOne({ _id });
-      logError("send-code", { name: error.name });
+      logError("send-code", error);
       throw new PublicError("email_failed", "We couldn't send the email. Please try again.", 502);
     }
   } else if (isLocalEnvironment()) {
