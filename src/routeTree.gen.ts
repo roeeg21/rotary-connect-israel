@@ -27,6 +27,7 @@ import { Route as ApiChatMessageRouteImport } from './routes/api/chat/message'
 import { Route as ApiMembersIndexRouteImport } from './routes/api/members/index'
 import { Route as ApiMembersIdRouteImport } from './routes/api/members/$id'
 import { Route as ApiMembersNewRouteImport } from './routes/api/members/new'
+import { Route as ApiVoiceTranscribeRouteImport } from './routes/api/voice/transcribe'
 import { Route as ApiMembersIdFamilyRouteImport } from './routes/api/members/$id.family'
 
 const IndexRoute = IndexRouteImport.update({
@@ -119,6 +120,11 @@ const ApiMembersNewRoute = ApiMembersNewRouteImport.update({
   path: '/api/members/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiVoiceTranscribeRoute = ApiVoiceTranscribeRouteImport.update({
+  id: '/api/voice/transcribe',
+  path: '/api/voice/transcribe',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMembersIdFamilyRoute = ApiMembersIdFamilyRouteImport.update({
   id: '/family',
   path: '/family',
@@ -143,6 +149,7 @@ export interface FileRoutesByFullPath {
   '/api/chat/message': typeof ApiChatMessageRoute
   '/api/members/$id': typeof ApiMembersIdRouteWithChildren
   '/api/members/new': typeof ApiMembersNewRoute
+  '/api/voice/transcribe': typeof ApiVoiceTranscribeRoute
   '/api/members/': typeof ApiMembersIndexRoute
   '/api/members/$id/family': typeof ApiMembersIdFamilyRoute
 }
@@ -164,6 +171,7 @@ export interface FileRoutesByTo {
   '/api/chat/message': typeof ApiChatMessageRoute
   '/api/members/$id': typeof ApiMembersIdRouteWithChildren
   '/api/members/new': typeof ApiMembersNewRoute
+  '/api/voice/transcribe': typeof ApiVoiceTranscribeRoute
   '/api/members': typeof ApiMembersIndexRoute
   '/api/members/$id/family': typeof ApiMembersIdFamilyRoute
 }
@@ -186,6 +194,7 @@ export interface FileRoutesById {
   '/api/chat/message': typeof ApiChatMessageRoute
   '/api/members/$id': typeof ApiMembersIdRouteWithChildren
   '/api/members/new': typeof ApiMembersNewRoute
+  '/api/voice/transcribe': typeof ApiVoiceTranscribeRoute
   '/api/members/': typeof ApiMembersIndexRoute
   '/api/members/$id/family': typeof ApiMembersIdFamilyRoute
 }
@@ -209,6 +218,7 @@ export interface FileRouteTypes {
     | '/api/chat/message'
     | '/api/members/$id'
     | '/api/members/new'
+    | '/api/voice/transcribe'
     | '/api/members/'
     | '/api/members/$id/family'
   fileRoutesByTo: FileRoutesByTo
@@ -230,6 +240,7 @@ export interface FileRouteTypes {
     | '/api/chat/message'
     | '/api/members/$id'
     | '/api/members/new'
+    | '/api/voice/transcribe'
     | '/api/members'
     | '/api/members/$id/family'
   id:
@@ -251,6 +262,7 @@ export interface FileRouteTypes {
     | '/api/chat/message'
     | '/api/members/$id'
     | '/api/members/new'
+    | '/api/voice/transcribe'
     | '/api/members/'
     | '/api/members/$id/family'
   fileRoutesById: FileRoutesById
@@ -273,6 +285,7 @@ export interface RootRouteChildren {
   ApiChatMessageRoute: typeof ApiChatMessageRoute
   ApiMembersIdRoute: typeof ApiMembersIdRouteWithChildren
   ApiMembersNewRoute: typeof ApiMembersNewRoute
+  ApiVoiceTranscribeRoute: typeof ApiVoiceTranscribeRoute
   ApiMembersIndexRoute: typeof ApiMembersIndexRoute
 }
 
@@ -404,6 +417,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMembersNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/voice/transcribe': {
+      id: '/api/voice/transcribe'
+      path: '/api/voice/transcribe'
+      fullPath: '/api/voice/transcribe'
+      preLoaderRoute: typeof ApiVoiceTranscribeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/members/$id/family': {
       id: '/api/members/$id/family'
       path: '/family'
@@ -444,6 +464,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiChatMessageRoute: ApiChatMessageRoute,
   ApiMembersIdRoute: ApiMembersIdRouteWithChildren,
   ApiMembersNewRoute: ApiMembersNewRoute,
+  ApiVoiceTranscribeRoute: ApiVoiceTranscribeRoute,
   ApiMembersIndexRoute: ApiMembersIndexRoute,
 }
 export const routeTree = rootRouteImport
