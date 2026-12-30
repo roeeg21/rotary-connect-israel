@@ -25,7 +25,7 @@ export type RegistrationStage =
   | "welcome"
   | "language"
   | "account"
-  | "email_verification" // New: verify email with OTP
+  | "email_verification" // Only in chats saved before email was proven in FinishRegistration
   | "personal"
   | "rotary"
   | "professional"
@@ -63,6 +63,31 @@ export interface NetworkingPreferences {
 // Rotary position type
 export type RotaryPosition = z.infer<typeof rotaryPositionSchema>;
 
+export const VALUE_PROBLEMS = [
+  "invalid_email",
+  "invalid_phone",
+  "invalid_year",
+  "invalid_date",
+  "invalid_age",
+  "under_18",
+  "invalid_choice",
+] as const;
+export type ValueProblem = (typeof VALUE_PROBLEMS)[number];
+export type ValidationIssue = { path: string; code: ValueProblem };
+export const CONFIRMATION_REASONS = [
+  "age_date",
+  "join_age",
+  "two_values",
+  "family",
+  "unclear",
+] as const;
+export type ConfirmationIssue = {
+  path: string;
+  reason: (typeof CONFIRMATION_REASONS)[number];
+  /** Applied when the person answers yes. */
+  updates: Array<{ path: string; value: string }>;
+};
+
 // Full conversation state
 export interface ConversationState {
   sessionId: string;
@@ -78,6 +103,15 @@ export interface ConversationState {
   spouse?: ExtractedSpouse;
   children: ExtractedChild[];
   networkingPreferences: NetworkingPreferences;
+
+  /** Raised on every save, so two parallel messages can be merged instead of losing one. */
+  version?: number;
+  /** Values that were refused, so the question about them can explain why. */
+  validationErrors?: ValidationIssue[];
+  /** Values that contradict each other or were unclear. Nothing here is saved until confirmed. */
+  needsConfirmation?: ConfirmationIssue[];
+  missingRequired?: string[];
+  missingOptional?: string[];
 
   // Rotary-specific
   clubId?: string;
@@ -136,12 +170,13 @@ export function applyChatResponse(
 ): ConversationState {
   const nextStage = response.nextStage ?? state.currentStage;
   const responseState = response.state || {};
-  const baseState =
-    responseState.sessionId === state.sessionId ? (responseState as ConversationState) : state;
+  // A complete state replaces the old one; merging would bring back values that were removed.
+  const isComplete = responseState.sessionId === state.sessionId;
+  const baseState = isComplete ? (responseState as ConversationState) : state;
 
   // Deep merge nested objects to prevent data loss
   const mergedProfile =
-    responseState.sessionId === state.sessionId && responseState.profile
+    isComplete && responseState.profile
       ? responseState.profile
       : {
           ...state.profile,
@@ -159,8 +194,9 @@ export function applyChatResponse(
             : state.profile?.military,
         };
 
-  const mergedSpouse =
-    responseState.spouse !== undefined
+  const mergedSpouse = isComplete
+    ? responseState.spouse
+    : responseState.spouse !== undefined
       ? {
           ...state.spouse,
           ...responseState.spouse,
@@ -176,8 +212,9 @@ export function applyChatResponse(
   const mergedChildren =
     responseState.children !== undefined ? responseState.children : state.children;
 
-  const mergedRotaryPositions =
-    responseState.rotaryPositions !== undefined
+  const mergedRotaryPositions = isComplete
+    ? responseState.rotaryPositions
+    : responseState.rotaryPositions !== undefined
       ? mergeArrayByIndex(state.rotaryPositions || [], responseState.rotaryPositions)
       : state.rotaryPositions;
 
@@ -248,13 +285,11 @@ export const extractedProfileSchema = z.object({
   // More lenient email validation - accept any string, validate format later
   email: z
     .string()
-    .optional()
     .transform((val) => {
-      if (!val) return val;
-      // Basic cleanup and validation
       const cleaned = val.trim().toLowerCase();
       return cleaned.includes("@") ? cleaned : undefined;
-    }),
+    })
+    .optional(),
   phone: z.string().optional(),
   city: z.string().optional(),
   country: z.string().optional(),
@@ -392,7 +427,7 @@ export const STAGE_ORDER = [
   "welcome",
   "language",
   "account",
-  "email_verification", // Verify email with OTP before continuing
+  "email_verification",
   "personal",
   "rotary",
   "professional",
@@ -421,11 +456,4 @@ export function getPreviousStage(current: RegistrationStage): RegistrationStage 
     return null;
   }
   return STAGE_ORDER[currentIndex - 1] ?? null;
-}
-
-// Calculate completion percentage
-export function calculateProgress(state: ConversationState): number {
-  const totalStages = STAGE_ORDER.length - 1; // Exclude 'completed'
-  const currentIndex = STAGE_ORDER.indexOf(state.currentStage);
-  return Math.round((currentIndex / totalStages) * 100);
 }

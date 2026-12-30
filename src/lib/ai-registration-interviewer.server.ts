@@ -19,7 +19,6 @@ import {
   type InterviewUpdate,
   type InterviewQuestion,
 } from "./registration-interview";
-import { sendOTP, verifyOTP, isResendConfigured } from "./otp.server";
 import {
   buildMemoryContext,
   hasFact,
@@ -27,6 +26,10 @@ import {
   rememberUserMessage,
   type FactUpdate,
 } from "./conversation-memory";
+import { assertAiBudget, recordAiUsage } from "./ai-budget.server";
+import type { AiTokenUsage } from "./ai-client.server";
+import { logError } from "./http.server";
+import { extractLocalInterviewUpdates } from "./registration-local";
 import { withConversationQualityRules } from "./conversation-quality";
 import {
   assessReplyLocally,
@@ -52,12 +55,20 @@ async function sendMessageWithSchema<T>(
   schema: z.ZodType<T>,
   options: { systemPrompt?: string; maxTokens?: number; temperature?: number },
 ): Promise<T> {
+  await assertAiBudget();
+  const started = Date.now();
+  let recorded: Promise<void> | undefined;
+  const onUsage = (usage: AiTokenUsage) => {
+    recorded = recordAiUsage({ ...usage, scope: "chat", ms: Date.now() - started, ok: true });
+  };
   // Try OpenAI first
   if (isOpenAIConfigured()) {
     try {
-      return await openaiSendMessageWithSchema(messages, schema, options);
+      const reply = await openaiSendMessageWithSchema(messages, schema, { ...options, onUsage });
+      await recorded;
+      return reply;
     } catch (error) {
-      console.error("OpenAI registration failed, trying Gemini:", error);
+      logError("registration-openai", error);
     }
   }
 
@@ -68,7 +79,12 @@ async function sendMessageWithSchema<T>(
       role: m.role === "system" ? ("user" as const) : m.role,
       content: m.content,
     }));
-    return await geminiSendMessageWithSchema(geminiMessages, schema, options);
+    const reply = await geminiSendMessageWithSchema(geminiMessages, schema, {
+      ...options,
+      onUsage,
+    });
+    await recorded;
+    return reply;
   }
 
   throw new Error("No AI service configured");
@@ -393,142 +409,6 @@ function reviewReplies(language: "he" | "en"): QuickReply[] {
   ];
 }
 
-// Rate limiting for OTP resend (minimum 60 seconds between sends)
-const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
-
-// Check if user message looks like an OTP code
-function looksLikeOTPCode(message: string): boolean {
-  const cleaned = message.replace(/\s/g, "");
-  return /^\d{4}$/.test(cleaned);
-}
-
-// Extract 4-digit code from message
-function extractOTPCode(message: string): string | null {
-  const match = message.match(/\b(\d{4})\b/);
-  return match?.[1] ?? null;
-}
-
-function extractLocalInterviewUpdates(
-  userMessage: string,
-  state: ConversationState,
-): InterviewUpdate[] {
-  const normalized = userMessage.trim();
-  const updates: InterviewUpdate[] = [];
-  const add = (path: string, value: string | number | boolean | undefined) => {
-    if (value === undefined || value === null || value === "") return;
-    const normalizedValue = String(value).trim();
-    if (!normalizedValue) return;
-    updates.push({ path, value: normalizedValue });
-  };
-
-  const emailMatch = normalized.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
-  if (emailMatch) add("profile.email", emailMatch[0]);
-
-  const nameMatch = normalized.match(
-    /(?:שמי\s+|my name is\s+|i(?: am|'m|’m)\s+|אני\s+)([A-Za-z\u05D0-\u05EA]+)(?:\s+([A-Za-z\u05D0-\u05EA]+))?/i,
-  );
-  if (
-    nameMatch &&
-    !/^(?:a|an|not|married|single|retired|engineer|doctor|lawyer|מהנדס|עורך|רופא|נשוי|רווק|בן|בת|לא|יש|אין)$/i.test(
-      nameMatch[1]!,
-    )
-  ) {
-    add("profile.firstName", nameMatch[1]);
-    if (nameMatch[2]) add("profile.lastName", nameMatch[2]);
-  }
-
-  const ageMatch = normalized.match(/(?:בן\s*|age\s+|aged\s+|years old\s+|שנים\s*)(\d{1,3})/i);
-  if (ageMatch) add("profile.age", Number(ageMatch[1]));
-
-  const professionMatch = normalized.match(
-    /(?:מהנדס|עורך דין|רופא|מורה|אדריכל|כלכלן|איש מכירות|יועץ|מנהל|עובד|עצמאי|בעלים|מתכנת|מפתח|רואה חשבון|איש עסקים|מומחה|יועץ עסקי|משפטן)/i,
-  );
-  if (professionMatch) add("profile.profession", professionMatch[0]);
-
-  const workplaceMatch = normalized.match(
-    /(?:מהנדס|מנהל|עובד|עובדת|יועץ|רופא|עורך\s+דין|מפתח|מומחה|אדריכל|מורה|עיתונאי|איש\s+עסקים|אשת\s+עסקים|בעל|בעלת|פרילנסר|עצמאי|בעלים|student|engineer|developer|doctor|lawyer|manager|consultant)\s+(?:ב|at|for|של|בחברה|בעסק|בארגון|במקום|company|employer)\s*([A-Za-z\u05D0-\u05EA0-9&\-\s]{2,80})(?=(?:\s*(?:\.|,|$)))/i,
-  );
-  if (workplaceMatch) {
-    const workplace = workplaceMatch[1]!.trim();
-    if (!/^(?:what|who|where|which|what's|מה|מי|איפה|איזה)/i.test(workplace)) {
-      add("profile.workplace", workplace);
-    }
-  }
-
-  const militaryRankMatch = normalized.match(
-    /(?:דרגת שחרור|rank|רס"ן|רב\s*סרן|רסן|סרן|סגן|אלוף|תת\s*אלוף|מ"ר)/i,
-  );
-  if (militaryRankMatch) add("profile.military.dischargeRank", militaryRankMatch[0]);
-
-  const clubMatch = normalized.match(/(?:רוטרי|Rotary)\s+([A-Za-z\u05D0-\u05EA0-9\s-]{2,80})/i);
-  if (clubMatch) add("customClub", clubMatch[1]!.trim());
-
-  const yearMatch = normalized.match(/\b(19\d{2}|20\d{2})\b/);
-  if (
-    yearMatch &&
-    (/joined|joining|הצטרפ/i.test(normalized) || state.pendingQuestions?.includes("joinYear"))
-  )
-    add("joinYear", yearMatch[1]);
-
-  if (
-    /לא\s+נשו(?:י|אה)|לא\s+בעל\s+זוג|רווק|\bsingle\b|\bunmarried\b|אין\s+(?:לי\s+)?(?:בן|בת)\s+זוג|(?:\bnot|\bnever|n['’]t)\s+(?:been\s+|currently\s+)?married\b|(?:\bno|\bnot have an?|n['’]t have an?)\s+(?:spouse|partner|wife|husband)\b/i.test(
-      normalized,
-    )
-  ) {
-    add("hasSpouse", false);
-  } else if (/(?:נשוי|נשואה|בעל\s+זוג|בת\s+זוג|\bmarried\b|\bspouse\b|\bpartner\b)/i.test(normalized)) {
-    add("hasSpouse", true);
-  }
-
-  if (
-    /אין\s+(?:לי\s+)?ילד|\bno (?:eligible )?(?:children|kids)\b|(?:\bnot|n['’]t) have (?:any )?(?:children|kids)\b/i.test(
-      normalized,
-    )
-  ) {
-    add("hasChildren", false);
-    add("hasEligibleChildren", false);
-  } else if (/(?:יש\s+ילדים|\bhave children\b|\bchildren\b)/i.test(normalized)) {
-    add("hasChildren", true);
-  }
-
-  const phone = normalized.match(
-    /(?:phone|mobile|טלפון|נייד)\s*(?:is|שלי|:)?\s*(\+?[\d() -]{7,20})/i,
-  );
-  if (phone) add("profile.phone", phone[1]);
-  if (/no higher education|אין (?:לי )?(?:השכלה אקדמית|תואר)/i.test(normalized))
-    add("profile.hasHigherEducation", false);
-  if (/did(?:n't| not) serve|never served|לא שירתתי/i.test(normalized))
-    add("profile.military.framework", "none");
-  const pending = state.pendingQuestions ?? [];
-  if (
-    pending.length === 1 &&
-    !isSolicitation(normalized) &&
-    !/^(?:skip|continue|review|finish|דלג|המשך)$/i.test(normalized)
-  ) {
-    const key = pending[0]!;
-    if (!updates.some((update) => update.path === key)) {
-      const boolean =
-        /^(?:hasSpouse|hasChildren|hasEligibleChildren|profile.hasHigherEducation|profile.military.served)$/.test(
-          key,
-        );
-      if (boolean && /^(?:no|לא|אין)(?:[.! ]|$)/i.test(normalized)) add(key, false);
-      else if (boolean && /^(?:yes|כן)(?:[.! ]|$)/i.test(normalized)) add(key, true);
-      else if (key === "profile.phone" && /^\+?[\d() -]{7,20}$/.test(normalized))
-        add(key, normalized);
-      else if (
-        /^profile\.(?:firstName|lastName|city|country)$/.test(key) &&
-        /^[\p{L}'’ -]{1,60}$/u.test(normalized) &&
-        normalized.split(/\s+/).length <= 3
-      )
-        add(key, normalized);
-      else if (/^profile\.(?:age|dateOfBirth)$|^joinYear$/.test(key) && /\d/.test(normalized))
-        add(key, normalized);
-      else if (/^profile\.(?:hobbies|expertise)$/.test(key)) add(key, normalized);
-    }
-  }
-  return updates;
-}
-
 export function createLocalFallbackResponse(
   userMessage: string,
   state: ConversationState,
@@ -601,10 +481,7 @@ Recover facts from older messages too, especially when resuming a legacy session
       prepared = applyFacts(prepared, extraction.updates, extraction.facts);
       prepared = skipInterviewQuestions(prepared, extraction.skippedFields);
     } catch (error) {
-      console.warn("[ConversationMemory] Extraction failed; retaining original statements", {
-        sessionId: state.sessionId,
-        error: error instanceof Error ? error.name : "UnknownError",
-      });
+      logError("registration-extraction", error);
       prepared = applyFacts(prepared, extractLocalInterviewUpdates(userMessage, state));
     }
   } else {
@@ -664,7 +541,7 @@ Recover facts from older messages too, especially when resuming a legacy session
   };
   for (let attempt = 0; attempt <= 2; attempt++) {
     const remainingRequired =
-      state.currentStage === "email_verification" || response.nextStage === "completed"
+      response.nextStage === "completed"
         ? []
         : selectFollowUps(updated).filter((question) => question.required);
     const unaskedRequired = remainingRequired.filter((question) => !fields.includes(question.key));
@@ -715,9 +592,8 @@ Proposed reply (JSON data): ${JSON.stringify(draft)}`),
     if (score < best.score) best = { text: draft, fields, score, assessment };
     if (!score) break;
     console.warn("[ConversationQualityGuard] Reply rejected", {
-      sessionId: state.sessionId,
       attempt,
-      repeatedFields: assessment.repeatedFields,
+      repeatedFieldCount: assessment.repeatedFields.length,
       repeatedQuestionCount: assessment.repeatedQuestions.length,
       unansweredRequestCount: assessment.unansweredRequests.length,
     });
@@ -786,7 +662,7 @@ Audit (JSON data): ${JSON.stringify(assessment)}`),
         draft,
         updated.pendingQuestions.length
           ? original?.quickReplies
-          : response.nextStage === "review" || state.currentStage === "email_verification"
+          : response.nextStage === "review"
             ? original?.quickReplies
             : [],
       ),
@@ -802,9 +678,6 @@ async function createInterviewResponse(
   sender?: InterviewSender,
 ): Promise<ChatResponse> {
   const command = userMessage.trim().toLowerCase();
-  if (state.currentStage === "email_verification") {
-    return handleEmailVerificationStage(userMessage, state);
-  }
   if (state.currentStage === "review" && command === "review") {
     return {
       messages: [
@@ -898,364 +771,3 @@ async function createInterviewResponse(
 }
 
 export { generateProfileSummary } from "./registration-interview";
-
-// =========================================================================
-// EMAIL VERIFICATION HELPER FUNCTIONS
-// =========================================================================
-
-/**
- * Trigger email verification by sending OTP
- */
-async function triggerEmailVerification(state: ConversationState): Promise<ChatResponse> {
-  const he = state.language === "he";
-  const email = state.profile?.email;
-
-  if (!email) {
-    return {
-      messages: [
-        createMessage(
-          "assistant",
-          he
-            ? "לא נמצאה כתובת דוא״ל. מה כתובת הדוא״ל שלך?"
-            : "No email address found. What is your email address?",
-        ),
-      ],
-      state: {},
-    };
-  }
-
-  // Validate email format
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  if (!emailRegex.test(email)) {
-    return {
-      messages: [
-        createMessage(
-          "assistant",
-          he
-            ? `הכתובת "${email}" אינה תקינה. נא להזין כתובת דוא״ל תקינה.`
-            : `The address "${email}" is not valid. Please enter a valid email address.`,
-        ),
-      ],
-      state: {
-        profile: { ...state.profile, email: undefined },
-      },
-    };
-  }
-
-  // Check if we should rate limit
-  const lastSent = state.emailVerification?.lastSentAt;
-  if (lastSent && Date.now() - lastSent < OTP_RESEND_COOLDOWN_MS) {
-    const waitSeconds = Math.ceil((OTP_RESEND_COOLDOWN_MS - (Date.now() - lastSent)) / 1000);
-    return {
-      messages: [
-        createMessage(
-          "assistant",
-          he
-            ? `נא להמתין ${waitSeconds} שניות לפני בקשת קוד חדש.`
-            : `Please wait ${waitSeconds} seconds before requesting a new code.`,
-        ),
-      ],
-      state: {},
-      nextStage: "email_verification",
-      shouldAdvanceStage: true,
-    };
-  }
-
-  // Send OTP
-  try {
-    const result = await sendOTP(email);
-
-    if (!result.success) {
-      return {
-        messages: [
-          createMessage(
-            "assistant",
-            he
-              ? `לא הצלחנו לשלוח קוד אימות ל-${email}. ${result.error || "נא לנסות שוב."}`
-              : `We couldn't send a verification code to ${email}. ${result.error || "Please try again."}`,
-          ),
-        ],
-        state: {
-          emailVerification: {
-            status: "failed",
-            email,
-          },
-        },
-      };
-    }
-
-    // Success - update state and move to verification stage
-    const quickReplies: QuickReply[] = [
-      {
-        id: "resend",
-        label: he ? "שלח שוב" : "Resend code",
-        value: "resend",
-      },
-      {
-        id: "change_email",
-        label: he ? "שנה דוא״ל" : "Change email",
-        value: "change_email",
-      },
-    ];
-
-    return {
-      messages: [
-        createMessage(
-          "assistant",
-          he
-            ? `שלחתי קוד אימות בן 4 ספרות לכתובת ${email}.\n\nנא להזין את הקוד שקיבלת:`
-            : `I've sent a 4-digit verification code to ${email}.\n\nPlease enter the code you received:`,
-          quickReplies,
-        ),
-      ],
-      state: {
-        emailVerification: {
-          status: "sent",
-          sessionKey: result.sessionKey,
-          email,
-          attempts: 0,
-          lastSentAt: Date.now(),
-        },
-      },
-      nextStage: "email_verification",
-      shouldAdvanceStage: true,
-    };
-  } catch (error) {
-    console.error("Failed to send OTP:", error);
-    return {
-      messages: [
-        createMessage(
-          "assistant",
-          he
-            ? "אירעה שגיאה בשליחת קוד האימות. נא לנסות שוב."
-            : "An error occurred while sending the verification code. Please try again.",
-        ),
-      ],
-      state: {
-        emailVerification: {
-          status: "failed",
-          email,
-        },
-      },
-    };
-  }
-}
-
-/**
- * Handle email verification stage interactions
- */
-async function handleEmailVerificationStage(
-  userMessage: string,
-  state: ConversationState,
-): Promise<ChatResponse> {
-  const he = state.language === "he";
-  const command = userMessage.trim().toLowerCase();
-
-  // Handle "resend" command
-  if (command === "resend" || command === "שלח שוב") {
-    // Reset email verification status and trigger resend
-    const resetState: ConversationState = {
-      ...state,
-      emailVerification: {
-        ...state.emailVerification,
-        status: "pending",
-      },
-    };
-    return await triggerEmailVerification(resetState);
-  }
-
-  // Check if message contains a new email (user wants to change)
-  const emailMatch = userMessage.match(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/);
-  if (emailMatch) {
-    const newEmail = emailMatch[0].toLowerCase();
-    // User provided a new email, update and resend
-    const resetState: ConversationState = {
-      ...state,
-      profile: { ...state.profile, email: newEmail },
-      emailVerification: {
-        status: "pending",
-        email: newEmail,
-      },
-    };
-    return await triggerEmailVerification(resetState);
-  }
-
-  // Handle "change_email" command
-  if (
-    command === "change_email" ||
-    command === "שנה דוא״ל" ||
-    command.includes("change") ||
-    command.includes("שנה")
-  ) {
-    return {
-      messages: [
-        createMessage(
-          "assistant",
-          he ? "בסדר, מה כתובת הדוא״ל החדשה?" : "Okay, what is your new email address?",
-        ),
-      ],
-      state: {
-        profile: { ...state.profile, email: undefined },
-        emailVerification: {
-          status: "pending",
-        },
-      },
-      nextStage: "account",
-      shouldAdvanceStage: true,
-    };
-  }
-
-  // Check for OTP code in message
-  const otpCode = extractOTPCode(userMessage);
-
-  if (!otpCode) {
-    // Message doesn't look like an OTP code
-    if (looksLikeOTPCode(userMessage.replace(/\s/g, ""))) {
-      // It's digits but not 4, provide guidance
-      return {
-        messages: [
-          createMessage(
-            "assistant",
-            he ? "נא להזין קוד בן 4 ספרות בדיוק." : "Please enter exactly 4 digits.",
-          ),
-        ],
-        state: {},
-      };
-    }
-
-    // Not a code at all, remind user what to do
-    const quickReplies: QuickReply[] = [
-      {
-        id: "resend",
-        label: he ? "שלח שוב" : "Resend code",
-        value: "resend",
-      },
-      {
-        id: "change_email",
-        label: he ? "שנה דוא״ל" : "Change email",
-        value: "change_email",
-      },
-    ];
-
-    return {
-      messages: [
-        createMessage(
-          "assistant",
-          he
-            ? `נא להזין את קוד האימות בן 4 הספרות ששלחתי ל-${state.emailVerification?.email || state.profile?.email}.`
-            : `Please enter the 4-digit verification code I sent to ${state.emailVerification?.email || state.profile?.email}.`,
-          quickReplies,
-        ),
-      ],
-      state: {},
-    };
-  }
-
-  // Verify the OTP code
-  const sessionKey = state.emailVerification?.sessionKey;
-
-  if (!sessionKey) {
-    // No session key - need to resend OTP
-    const resetState: ConversationState = {
-      ...state,
-      emailVerification: {
-        ...state.emailVerification,
-        status: "pending",
-      },
-    };
-    return await triggerEmailVerification(resetState);
-  }
-
-  try {
-    const verifyResult = await verifyOTP(sessionKey, otpCode);
-
-    if (!verifyResult.success) {
-      // Verification failed
-      const currentAttempts = (state.emailVerification?.attempts || 0) + 1;
-
-      // Check if max attempts reached (this is also checked in verifyOTP but good to track locally)
-      if (currentAttempts >= 3 || verifyResult.error?.includes("Too many")) {
-        return {
-          messages: [
-            createMessage(
-              "assistant",
-              he
-                ? "נוצלו כל הניסיונות. נא לבקש קוד חדש."
-                : "All attempts used. Please request a new code.",
-              [
-                {
-                  id: "resend",
-                  label: he ? "שלח קוד חדש" : "Send new code",
-                  value: "resend",
-                },
-              ],
-            ),
-          ],
-          state: {
-            emailVerification: {
-              ...state.emailVerification,
-              status: "failed",
-              attempts: currentAttempts,
-            },
-          },
-        };
-      }
-
-      // Wrong code but still has attempts
-      const remainingAttempts = 3 - currentAttempts;
-
-      return {
-        messages: [
-          createMessage(
-            "assistant",
-            he
-              ? `הקוד שגוי. נותרו ${remainingAttempts} ניסיונות.`
-              : `Incorrect code. ${remainingAttempts} attempts remaining.`,
-          ),
-        ],
-        state: {
-          emailVerification: {
-            ...state.emailVerification,
-            attempts: currentAttempts,
-          },
-        },
-      };
-    }
-
-    // =========================================================================
-    // SUCCESS - Email verified!
-    // =========================================================================
-    return {
-      messages: [
-        createMessage(
-          "assistant",
-          he
-            ? "✓ הדוא״ל אומת בהצלחה!\n\nבואו נמשיך עם שאר הפרטים."
-            : "✓ Email verified successfully!\n\nLet's continue with the rest of your details.",
-        ),
-      ],
-      state: {
-        emailVerification: {
-          ...state.emailVerification,
-          status: "verified",
-          verifiedAt: Date.now(),
-        },
-      },
-      nextStage: "personal",
-      shouldAdvanceStage: true,
-    };
-  } catch (error) {
-    console.error("OTP verification error:", error);
-    return {
-      messages: [
-        createMessage(
-          "assistant",
-          he
-            ? "אירעה שגיאה באימות. נא לנסות שוב."
-            : "An error occurred during verification. Please try again.",
-        ),
-      ],
-      state: {},
-    };
-  }
-}

@@ -1,58 +1,50 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { enforceChatLimits } from "@/lib/chat.functions";
 import { processChatTurn } from "@/lib/chat-turn.server";
+import type { ChatMessage, ConversationState } from "@/lib/conversation";
 import { processMessageInputSchema } from "@/lib/conversation-validation";
-import type { ConversationState, ChatMessage } from "@/lib/conversation";
-import { generateId } from "@/lib/utils";
+import { assertSameOrigin, errorResponse, PublicError, readJson } from "@/lib/http.server";
 
+const MAX_BYTES = 200_000;
+
+/** The mobile app's chat endpoint. */
 export const Route = createFileRoute("/api/chat/message")({
-  server: { handlers: { POST: ({ request }) => handleChatMessage(request) } },
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        try {
+          await enforceChatLimits();
+        } catch (error) {
+          return errorResponse(error, "mobile-chat");
+        }
+        return handleChatMessage(request);
+      },
+    },
+  },
 });
 
-export async function handleChatMessage(request: Request) {
+export async function handleChatMessage(request: Request): Promise<Response> {
   try {
-    const body = await request.json();
-    const { message, state, history } = body as {
-      message: string;
-      state: ConversationState;
-      history?: ChatMessage[];
-    };
-
-    if (!message || typeof message !== "string") {
-      return Response.json({ error: "Message is required" }, { status: 400 });
-    }
-
-    if (!state || !state.sessionId) {
-      return Response.json({ error: "State is required" }, { status: 400 });
-    }
-
+    assertSameOrigin(request);
+    const body = (await readJson(request, MAX_BYTES)) as Record<string, unknown> | null;
     const parsed = processMessageInputSchema.safeParse({
-      message,
-      state,
-      conversationHistory: history,
+      message: body?.["message"],
+      state: body?.["state"],
+      conversationHistory: body?.["history"],
     });
-    if (!parsed.success)
-      return Response.json({ error: "Invalid conversation data" }, { status: 400 });
-    const response = await processChatTurn(
+    if (!parsed.success) {
+      throw new PublicError("invalid_input", "The conversation data is not valid.");
+    }
+    const { messages, state, nextStage, shouldAdvanceStage } = await processChatTurn(
       parsed.data.message,
       parsed.data.state as ConversationState,
-      parsed.data.conversationHistory,
+      parsed.data.conversationHistory as ChatMessage[] | undefined,
     );
-
-    return Response.json(response);
+    return Response.json(
+      { messages, state, nextStage, shouldAdvanceStage },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   } catch (error) {
-    console.error("Chat message error:", error);
-
-    // Return error message in the chat format
-    return Response.json({
-      messages: [
-        {
-          id: generateId(),
-          role: "assistant" as const,
-          content: "Sorry, an error occurred. Please try again.",
-          timestamp: Date.now(),
-        },
-      ],
-      state: {},
-    });
+    return errorResponse(error, "mobile-chat");
   }
 }

@@ -7,6 +7,12 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z, type ZodType } from "zod/v4";
+import {
+  InvalidAiReplyError,
+  maxRetries,
+  requestTimeoutMs,
+  type AiTokenUsage,
+} from "./ai-client.server";
 
 // Environment configuration
 const ANTHROPIC_MODEL = process.env["ANTHROPIC_MODEL"] || "claude-sonnet-4-6";
@@ -27,8 +33,8 @@ function getClient(): Anthropic {
   if (!clientInstance) {
     clientInstance = new Anthropic({
       apiKey,
-      timeout: 45_000,
-      maxRetries: 1,
+      timeout: requestTimeoutMs(),
+      maxRetries: maxRetries(),
     });
   }
 
@@ -59,6 +65,16 @@ export interface ClaudeOptions {
   temperature?: number;
   systemPrompt?: string;
   stopSequences?: string[];
+  onUsage?: (usage: AiTokenUsage) => void;
+}
+
+function reportUsage(options: ClaudeOptions, response: Pick<Anthropic.Message, "usage" | "model">) {
+  options.onUsage?.({
+    provider: "anthropic",
+    model: response.model,
+    inputTokens: response.usage.input_tokens,
+    outputTokens: response.usage.output_tokens,
+  });
 }
 
 /**
@@ -81,6 +97,8 @@ export async function sendMessage(
     })),
     ...(options.stopSequences ? { stop_sequences: options.stopSequences } : {}),
   });
+
+  reportUsage(options, response);
 
   // Extract text content from response
   const textContent = response.content.find((c) => c.type === "text");
@@ -116,12 +134,14 @@ export async function sendMessageWithSchema<T extends ZodType>(
     },
   });
 
+  reportUsage(options, response);
+
   if (
     response.stop_reason === "max_tokens" ||
     response.stop_reason === "refusal" ||
     !response.parsed_output
   ) {
-    throw new Error("Failed to parse Claude response with schema");
+    throw new InvalidAiReplyError("Failed to parse Claude response with schema");
   }
 
   return response.parsed_output;
@@ -135,8 +155,10 @@ export async function interpretSearchQuery<T extends ZodType>(
   query: string,
   schema: T,
   systemPrompt: string,
+  onUsage?: (usage: AiTokenUsage) => void,
 ): Promise<z.infer<T>> {
   return sendMessageWithSchema([{ role: "user", content: query }], schema, {
+    ...(onUsage && { onUsage }),
     model: ANTHROPIC_SEARCH_MODEL,
     systemPrompt,
     maxTokens: 1024,
