@@ -59,7 +59,7 @@ const RELATIONSHIPS = [
 
 function uniqueByEn(values: (Bi | undefined)[]) {
   const map = new Map<string, Bi>();
-  for (const value of values) if (value) map.set(value.en, value);
+  for (const value of values) if (value?.en) map.set(value.en, value);
   return [...map.values()];
 }
 
@@ -136,7 +136,7 @@ function SearchPage() {
   // Spelling suggestion (from AI or fallback)
   const spellingSuggestion = useMemo(() => {
     // First check AI corrections
-    if (aiCorrections && aiCorrections.length > 0) {
+    if (aiCorrections?.[0]) {
       return aiCorrections[0].suggested;
     }
     // Fallback to local spell check
@@ -172,6 +172,16 @@ function SearchPage() {
     );
   }, [aiResults, relationshipFilter, locationFilter, industryFilter, blocked]);
 
+  // Registered people can live or work somewhere the demo people do not
+  const cities = useMemo(
+    () => uniqueByEn([...aiResults.map((r) => r.location), ...CITIES]),
+    [aiResults],
+  );
+  const industries = useMemo(
+    () => uniqueByEn([...aiResults.map((r) => r.industry), ...INDUSTRIES]),
+    [aiResults],
+  );
+
   const activeFilters =
     [locationFilter, industryFilter].filter(Boolean).length +
     (relationshipFilter !== "all" ? 1 : 0);
@@ -192,14 +202,14 @@ function SearchPage() {
         label={t("city")}
         anyLabel={t("anyCity")}
         value={locationFilter}
-        options={CITIES}
+        options={cities}
         onChange={setLocationFilter}
       />
       <FilterSelect
         label={t("industry")}
         anyLabel={t("anyIndustry")}
         value={industryFilter}
-        options={INDUSTRIES}
+        options={industries}
         onChange={setIndustryFilter}
       />
     </>

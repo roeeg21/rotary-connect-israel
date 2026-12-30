@@ -3,6 +3,7 @@
  */
 import { familyMembers, type FamilyMember } from "@/data/family-members";
 import { memberById, type Bi, type Member } from "@/data/members";
+import type { PeopleCorpus } from "./smart-search";
 
 const EMPTY: Bi = { he: "", en: "" };
 
@@ -32,13 +33,19 @@ function familyMemberAsProfile(person: FamilyMember, primary: Member): Member {
   };
 }
 
-/** A member, or a searchable family member shaped like one. Hidden people (minors) are never returned. */
-export function profileById(id: string): Member | undefined {
-  const member = memberById(id);
+/**
+ * A member, or a searchable family member shaped like one. Hidden people (minors) are never returned.
+ * Registered people are found only when the caller passes the corpus this viewer may see.
+ */
+export function profileById(id: string, corpus?: PeopleCorpus): Member | undefined {
+  const findMember = (memberId: string) =>
+    memberById(memberId) ?? corpus?.members.find((m) => m.id === memberId);
+  const member = findMember(id);
   if (member) return member;
 
-  const person = familyMembers.find((f) => f.id === id && f.searchable);
-  const primary = person && memberById(person.primaryMemberId);
+  const isPerson = (f: FamilyMember) => f.id === id && f.searchable;
+  const person = familyMembers.find(isPerson) ?? corpus?.family.find(isPerson);
+  const primary = person && findMember(person.primaryMemberId);
   return person && primary ? familyMemberAsProfile(person, primary) : undefined;
 }
 

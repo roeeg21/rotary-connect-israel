@@ -1,18 +1,45 @@
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Command } from "cmdk";
 import { History, Search, X } from "lucide-react";
-import { useDeferredValue, useMemo } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 
 import { PersonAvatar } from "@/components/PersonAvatar";
 import { getRelationshipLabel, type Relationship } from "@/data/family-members";
 import { useAppState } from "@/lib/app-state";
 import { useI18n } from "@/lib/i18n";
+import { getSuggestions } from "@/lib/search.functions";
 import { smartSearch } from "@/lib/smart-search";
 
 /** Matches found on the device while typing. The full search still runs on the results page. */
-export function useInstantMatches(query: string) {
+function useInstantMatches(query: string) {
   const q = useDeferredValue(query.trim());
   return useMemo(() => (q.length < 2 ? [] : smartSearch(q, { limit: 100 })), [q]);
+}
+
+/** Signed-in visitors also see registered people, a moment after they stop typing. */
+function useSuggestions(query: string) {
+  const { account } = useAppState();
+  const instant = useInstantMatches(query);
+  const q = query.trim().slice(0, 500);
+  const [settled, setSettled] = useState(q);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(q), 250);
+    return () => clearTimeout(timer);
+  }, [q]);
+  const { data } = useQuery({
+    queryKey: ["suggestions", account?.email ?? null, settled],
+    queryFn: async () => {
+      const answer = await getSuggestions({ data: { query: settled } });
+      return answer.ok ? answer.data : null;
+    },
+    enabled: !!account && settled.length >= 2,
+    retry: false,
+    staleTime: 30_000,
+    gcTime: 60_000,
+  });
+  if (data && settled === q) return data;
+  return { total: instant.length, people: instant.slice(0, 5) };
 }
 
 const item =
@@ -23,7 +50,7 @@ export function SearchSuggestions({ query, onDone }: { query: string; onDone: ()
   const { t, lang } = useI18n();
   const navigate = useNavigate();
   const { recentSearches, clearRecentSearches, isGuest } = useAppState();
-  const matches = useInstantMatches(query);
+  const matches = useSuggestions(query);
   const q = query.trim();
 
   const search = (text: string) => {
@@ -62,15 +89,15 @@ export function SearchSuggestions({ query, onDone }: { query: string; onDone: ()
         <span className="min-w-0 flex-1 truncate font-semibold">
           {t("searchFor")} <bdi>{q}</bdi>
         </span>
-        {matches.length > 0 && (
+        {matches.total > 0 && (
           <span className="text-muted-foreground shrink-0 text-sm tabular-nums">
-            {matches.length === 1 ? t("personCount") : `${matches.length} ${t("peopleCount")}`}
+            {matches.total === 1 ? t("personCount") : `${matches.total} ${t("peopleCount")}`}
           </span>
         )}
       </Command.Item>
       {/* Guests get one search, so they see how many people match but not who */}
       {!isGuest &&
-        matches.slice(0, 5).map((r) => {
+        matches.people.map((r) => {
           const id = r.type === "family" ? (r.primaryMemberId ?? r.id) : r.id;
           const relation =
             r.type === "family" && r.relationship && r.primaryMemberName

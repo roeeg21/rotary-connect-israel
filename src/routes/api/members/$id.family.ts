@@ -1,12 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { getFamilyMembers } from "@/data/family-members";
+import { handleFamily } from "@/lib/search-api.server";
 
 export const Route = createFileRoute("/api/members/$id/family")({
   server: {
     handlers: {
-      // getFamilyMembers leaves out anyone marked as not searchable, such as minors
-      GET: ({ params }) => Response.json(getFamilyMembers(params.id)),
+      GET: ({ params }) => handleFamily(params.id),
     },
   },
 });
