@@ -57,7 +57,6 @@ describe.skipIf(!uri)("accounts with a real database", () => {
     vi.stubEnv("APP_ENV", "local");
     vi.stubEnv("APP_SECRET", "test-secret-test-secret-test-secret");
     vi.stubEnv("RESEND_API_KEY", "");
-    vi.stubEnv("GMAIL_USER", "");
     vi.stubEnv("VERCEL", "");
     vi.spyOn(console, "info").mockImplementation((text: string) => {
       lastCode.value = /(\d{6})/.exec(text)?.[1] ?? "";
