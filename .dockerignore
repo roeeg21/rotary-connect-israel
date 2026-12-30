@@ -1,0 +1,19 @@
+# Only what the build needs is sent to Docker. New top-level files stay out until listed here.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!vite.config.ts
+!components.json
+!public
+!src
+!scripts
+
+# Never, wherever they are.
+**/.env
+**/.env.*
+**/node_modules
+**/.DS_Store
+**/*.test.ts
+**/*.pem
+**/*.key

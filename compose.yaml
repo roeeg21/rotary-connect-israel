@@ -1,0 +1,174 @@
+# Runs the app and a private MongoDB on one computer. See docs/deployment.md.
+#
+#   node scripts/db-local-secrets.mjs
+#   docker compose --env-file .env.docker.local up --build --wait
+#   open http://127.0.0.1:5314
+#
+# To use an external database, remove COMPOSE_PROFILES from the env file and set MONGODB_URI.
+name: rotaryci
+
+x-hardened: &hardened
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  read_only: true
+  pids_limit: 200
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+services:
+  app:
+    <<: *hardened
+    build: .
+    image: rotaryci-app
+    init: true
+    ports: ["127.0.0.1:${APP_PORT:-5314}:3000"]
+    networks: [edge, data]
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    mem_limit: 768m
+    cpus: 2
+    depends_on:
+      mongo:
+        condition: service_healthy
+        required: false
+    # Names only: values come from the env file, and unset ones stay unset. The database's own
+    # administrator password is deliberately not in this list.
+    environment:
+      MONGODB_URI: ${MONGODB_URI:?Run scripts/db-local-secrets.mjs and pass --env-file .env.docker.local}
+      APP_SECRET: ${APP_SECRET:?Run scripts/db-local-secrets.mjs and pass --env-file .env.docker.local}
+      APP_ENV:
+      TRUST_PROXY:
+      SESSION_DAYS:
+      MONGODB_DB_NAME:
+      MONGODB_USERS_COLLECTION:
+      MONGODB_MAX_POOL_SIZE:
+      RESEND_API_KEY:
+      RESEND_FROM_EMAIL:
+      OPENAI_API_KEY:
+      OPENAI_BASE_URL:
+      OPENAI_MODEL:
+      OPENAI_FALLBACK_MODEL:
+      GEMINI_API_KEY:
+      GEMINI_MODEL:
+      GEMINI_SEARCH_MODEL:
+      GEMINI_FALLBACK_MODEL:
+      ANTHROPIC_API_KEY:
+      ANTHROPIC_MODEL:
+      ANTHROPIC_SEARCH_MODEL:
+      REGISTRATION_AI_MODE:
+      AI_DAILY_TOKEN_LIMIT:
+      AI_CHAT_MAX_INPUT_CHARS:
+      AI_CHAT_MAX_OUTPUT_TOKENS:
+      AI_REQUEST_TIMEOUT_MS:
+      AI_MAX_RETRIES:
+      VOICE_PROVIDER:
+      VOICE_MAX_BYTES:
+      VOICE_OPENAI_MODEL:
+      VOICE_GEMINI_MODEL:
+      PHOTO_MAX_UPLOAD_BYTES:
+      PHOTO_PENDING_DAYS:
+      PHOTO_CONCURRENCY:
+      PHOTO_TIMEOUT_SECONDS:
+      SEARCH_EMBEDDINGS:
+      SEARCH_EMBEDDING_MODEL:
+
+  mongo:
+    <<: *hardened
+    profiles: [local-db]
+    image: mongo:8.0@sha256:409c6c0c62512e19f2b24460e17d5114ed147d555ef4b782d72c902cb816c81c
+    # Compose cannot place the two inline scripts below into a read-only container.
+    read_only: false
+    # The image's "mongodb" user. Starting as it means no root step and no capabilities.
+    user: "999:999"
+    # No published port: only the app can reach the database.
+    networks: [data]
+    mem_limit: 1g
+    cpus: 2
+    tmpfs: ["/tmp:size=64m,mode=1777", "/data/configdb:size=1m,uid=999,gid=999"]
+    volumes: ["mongo-data:/data/db"]
+    # Members of a replica set (needed for transactions) must share a key, readable only by them.
+    entrypoint:
+      - bash
+      - -ec
+      - |
+        (umask 077 && printf %s "$$MONGO_REPLICA_KEY" > /data/configdb/replica.key)
+        exec docker-entrypoint.sh "$$@"
+      - bash
+    command:
+      [
+        mongod,
+        --replSet,
+        rs0,
+        --keyFile,
+        /data/configdb/replica.key,
+        --bind_ip_all,
+        --wiredTigerCacheSizeGB,
+        "0.25",
+      ]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-}
+      MONGO_INITDB_DATABASE: ${MONGODB_DB_NAME:-rotary_connect_israel}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:-}
+      MONGO_REPLICA_KEY: ${MONGO_REPLICA_KEY:-}
+    configs:
+      - {
+          source: create-app-user,
+          target: /docker-entrypoint-initdb.d/create-app-user.js,
+          mode: 0444,
+        }
+      - { source: mongo-health, target: /etc/mongo-health.js, mode: 0444 }
+    healthcheck:
+      test: [CMD, mongosh, --quiet, --nodb, /etc/mongo-health.js]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+      start_interval: 3s
+
+  # docker compose --env-file .env.docker.local run --rm db-migrate [--apply]
+  db-migrate:
+    <<: *hardened
+    profiles: [tools]
+    build: { context: ., target: build }
+    image: rotaryci-tools
+    restart: "no"
+    user: "1000:1000"
+    networks: [edge, data]
+    mem_limit: 512m
+    entrypoint: [node, --experimental-strip-types, scripts/db-migrate.ts]
+    environment:
+      # Validators need more rights than the app has, so the local database uses its administrator.
+      MONGODB_URI: ${MIGRATE_MONGODB_URI:-mongodb://root:${MONGO_ROOT_PASSWORD:-}@mongo:27017/?replicaSet=rs0&authSource=admin}
+      MONGODB_DB_NAME:
+      MONGODB_USERS_COLLECTION:
+      DB_MIGRATE_LOCAL_HOST: mongo
+
+networks:
+  edge:
+  # No route to the internet or to this computer.
+  data:
+    internal: true
+
+volumes:
+  mongo-data:
+
+configs:
+  create-app-user:
+    content: |
+      // Runs once, on an empty volume. The app may read and write its own database and nothing else.
+      db.createUser({
+        user: "rotary_app",
+        pwd: process.env.MONGO_APP_PASSWORD,
+        roles: [{ role: "readWrite", db: db.getName() }],
+      });
+  mongo-health:
+    content: |
+      // Healthy means ready for writes. The first run also starts the replica set.
+      const password = encodeURIComponent(process.env.MONGO_INITDB_ROOT_PASSWORD);
+      const db = connect("mongodb://root:" + password + "@127.0.0.1:27017/admin?directConnection=true");
+      if (!db.hello().setName) {
+        rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "mongo:27017" }] });
+      }
+      if (!db.hello().isWritablePrimary) quit(1);

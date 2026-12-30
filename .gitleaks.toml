@@ -1,0 +1,16 @@
+# Default rules, plus one they lack: a MongoDB address that contains a password.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "mongodb-uri-with-password"
+description = "MongoDB connection string with a password"
+# Skips placeholders such as ${PASSWORD} and <password>.
+regex = '''mongodb(?:\+srv)?://[^\s:@/"'`$<]+:([^\s@"'`$<]+)@'''
+secretGroup = 1
+keywords = ["mongodb"]
+
+# The invented password used by src/lib/accounts.integration.test.ts against a throwaway database.
+[[allowlists]]
+description = "Test fixture"
+regexes = ['''^Rimon-Kaful-71$''']
