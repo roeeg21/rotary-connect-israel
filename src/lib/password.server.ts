@@ -1,18 +1,9 @@
-/** Password hashing. New hashes use scrypt; the two older formats still verify and are upgraded. */
-import {
-  createHash,
-  pbkdf2,
-  randomBytes,
-  scrypt,
-  timingSafeEqual,
-  type ScryptOptions,
-} from "node:crypto";
+/** Password hashing with scrypt. */
+import { randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from "node:crypto";
 import { promisify } from "node:util";
+import { MIN_PASSWORD_LENGTH } from "./auth-shared";
 
 const scryptAsync = promisify<string, Buffer, number, ScryptOptions, Buffer>(scrypt);
-const pbkdf2Async = promisify(pbkdf2);
-
-import { MIN_PASSWORD_LENGTH } from "./auth-shared";
 export const MAX_PASSWORD_LENGTH = 128;
 const COST = { N: 2 ** 15, r: 8, p: 3 };
 const COMMON = new Set(
@@ -40,30 +31,26 @@ export async function hashPassword(password: string): Promise<string> {
 
 const equal = (a: Buffer, b: Buffer) => a.length === b.length && timingSafeEqual(a, b);
 
+/**
+ * The first version of the site let anyone set a password for any email address, so passwords it
+ * stored prove nothing and never work. Those people sign in with an emailed code instead.
+ */
+export const isTrustedHash = (stored: string | undefined): stored is string =>
+  !!stored?.startsWith("scrypt$");
+
 export async function checkPassword(
   password: string,
   stored: string,
 ): Promise<{ valid: boolean; needsUpgrade: boolean }> {
   if (password.length > MAX_PASSWORD_LENGTH) return { valid: false, needsUpgrade: false };
-  if (stored.startsWith("scrypt$")) {
+  if (isTrustedHash(stored)) {
     const [, N, r, p, salt, hash] = stored.split("$");
     const cost = { N: Number(N), r: Number(r), p: Number(p) };
     const actual = await derive(password, Buffer.from(salt!, "base64"), cost);
     const valid = equal(actual, Buffer.from(hash!, "base64"));
     return { valid, needsUpgrade: valid && (cost.N !== COST.N || cost.p !== COST.p) };
   }
-  // Unsalted SHA-256, written by the first version of password sign-in.
-  if (/^[0-9a-f]{64}$/.test(stored)) {
-    const actual = createHash("sha256").update(password).digest();
-    const valid = equal(actual, Buffer.from(stored, "hex"));
-    return { valid, needsUpgrade: valid };
-  }
-  // PBKDF2 (16-byte salt followed by the hash), written by the registration form.
-  const combined = Buffer.from(stored, "base64");
-  if (combined.length !== 48) return { valid: false, needsUpgrade: false };
-  const actual = await pbkdf2Async(password, combined.subarray(0, 16), 100_000, 32, "sha256");
-  const valid = equal(actual, combined.subarray(16));
-  return { valid, needsUpgrade: valid };
+  return { valid: false, needsUpgrade: false };
 }
 
 let decoy: Promise<string> | undefined;

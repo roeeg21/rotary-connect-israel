@@ -8,7 +8,12 @@ import { isLocalEnvironment, keyedHash } from "./app-env.server";
 import { hashToken, newToken } from "./cookies.server";
 import { logError, PublicError } from "./http.server";
 import { getCollection } from "./mongo.server";
-import { enforceIpLimit, enforceLimit, LIMITS } from "./rate-limit.server";
+import {
+  enforceIpLimit,
+  enforceLimit,
+  enforceSubjectAndIpLimit,
+  LIMITS,
+} from "./rate-limit.server";
 import { CODE_LENGTH, normalizeEmail } from "./auth-shared";
 
 const EXPIRY_MS = 10 * 60 * 1000;
@@ -41,7 +46,9 @@ export async function sendCode(
   const email = normalizeEmail(rawEmail);
   if (!email) throw new PublicError("invalid_email", "Please enter a valid email address.");
   await enforceIpLimit(LIMITS.codePerIp);
+  await enforceSubjectAndIpLimit(LIMITS.codePerEmailAndIp, email);
   await enforceLimit(LIMITS.codePerEmail, email);
+  await enforceLimit(LIMITS.codePerEmailDaily, email);
 
   const sessionKey = newToken();
   const _id = hashToken(sessionKey);

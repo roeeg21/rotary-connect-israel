@@ -7,6 +7,7 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 import OpenAI from "openai";
 import { z } from "zod";
 import { assertAiBudget, recordAiUsage } from "./ai-budget.server";
+import { enforceIpLimit, LIMITS } from "./rate-limit.server";
 import { logError } from "./http.server";
 import { findKnownCity, understandsQuery, type PeopleCorpus } from "./smart-search";
 
@@ -151,12 +152,18 @@ function providers() {
 async function askAi(query: string): Promise<SearchIntent | undefined> {
   const system = `${QUERY_INTERPRETATION_PROMPT}\n${OUTPUT_FORMAT}`;
   const message = JSON.stringify({ query });
+  try {
+    // Ordinary search goes on without AI once a visitor has used their share.
+    await enforceIpLimit(LIMITS.aiSearchPerIp);
+  } catch {
+    return undefined;
+  }
   for (const { name, model, ask } of providers()) {
     const started = Date.now();
     let answer: Answer | undefined;
     let intent: SearchIntent | undefined;
     try {
-      await assertAiBudget();
+      await assertAiBudget("search");
     } catch {
       return undefined;
     }

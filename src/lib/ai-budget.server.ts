@@ -28,32 +28,37 @@ export type AiUsage = {
 };
 
 const today = () => new Date().toISOString().slice(0, 10);
-let spent: { day: string; tokens: number; readAt: number } | undefined;
+type Tokens = Record<AiScope, number>;
+const none = (): Tokens => ({ chat: 0, voice: 0, search: 0, embedding: 0 });
+let spent: { day: string; tokens: Tokens; readAt: number } | undefined;
 
-/** Throws once the whole app has used its tokens for the day. Callers fall back to ordinary code. */
-export async function assertAiBudget(): Promise<void> {
+/** Largest part of the day's tokens each feature may use, so none can switch off the others. */
+const SHARE: Tokens = { chat: 0.5, voice: 0.25, search: 0.15, embedding: 0.1 };
+
+/** Throws once a feature has used its tokens for the day. Callers fall back to ordinary code. */
+export async function assertAiBudget(scope: AiScope): Promise<void> {
   const limit = envNumber("AI_DAILY_TOKEN_LIMIT", 2_000_000);
   const day = today();
   if (isDatabaseConfigured() && (spent?.day !== day || Date.now() - spent.readAt > 30_000)) {
     try {
       const usage = await getCollection<AiUsageDocument>("aiUsage");
       const documents = await usage.find({ day }).toArray();
-      const tokens = documents.reduce((sum, item) => sum + item.inputTokens + item.outputTokens, 0);
+      const tokens = none();
+      for (const item of documents) tokens[item.scope] += item.inputTokens + item.outputTokens;
       spent = { day, tokens, readAt: Date.now() };
     } catch (error) {
       logError("ai-budget", error);
     }
   }
-  if (spent?.day === day && spent.tokens >= limit) {
+  if (spent?.day === day && spent.tokens[scope] >= limit * SHARE[scope]) {
     throw new PublicError("ai_budget", "The assistant is unavailable right now.", 503);
   }
 }
 
 export async function recordAiUsage(usage: AiUsage): Promise<void> {
   const day = today();
-  const tokens = usage.inputTokens + usage.outputTokens;
-  spent =
-    spent?.day === day ? { ...spent, tokens: spent.tokens + tokens } : { day, tokens, readAt: 0 };
+  if (spent?.day !== day) spent = { day, tokens: none(), readAt: 0 };
+  spent.tokens[usage.scope] += usage.inputTokens + usage.outputTokens;
   if (!isDatabaseConfigured()) return;
   try {
     const collection = await getCollection<AiUsageDocument>("aiUsage");

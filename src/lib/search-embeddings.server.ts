@@ -46,7 +46,7 @@ async function embed(
 ): Promise<number[]> {
   const current = provider();
   if (!current) throw new Error("No embedding provider");
-  await assertAiBudget();
+  await assertAiBudget("embedding");
   const started = Date.now();
   let inputTokens = Math.ceil(text.length / 2);
   let values: number[] = [];

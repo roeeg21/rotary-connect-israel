@@ -241,7 +241,7 @@ async function readWithAi(
     const started = Date.now();
     let completion: JsonCompletion | undefined;
     try {
-      await assertAiBudget();
+      await assertAiBudget("chat");
       const sending = sender({ ...request, attempt, ...(failure && { failure }) });
       if (!sending) return undefined;
       completion = await sending;

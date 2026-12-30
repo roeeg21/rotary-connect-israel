@@ -168,6 +168,17 @@ describe("retries and fallback", () => {
     ]);
   });
 
+  it("does not repeat a call that ran out of time, and counts it as spent", async () => {
+    const timeout = Object.assign(new Error("Request was aborted."), { name: "AbortError" });
+    const slow = provider("openai", vi.fn().mockRejectedValue(timeout));
+    const big = { ...recording, bytes: new Uint8Array(1_000_000) };
+    await expect(transcribeRecording(big, "he", [slow])).rejects.toThrow();
+    expect(slow.transcribe).toHaveBeenCalledTimes(1);
+    expect(recordAiUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ inputTokens: 8000, ok: false }),
+    );
+  });
+
   it("treats silence as an answer, not a failure", async () => {
     const silent = vi.fn().mockResolvedValue({ ...success, text: "" });
     const second = provider("gemini");

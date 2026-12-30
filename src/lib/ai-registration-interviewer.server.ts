@@ -55,7 +55,7 @@ async function sendMessageWithSchema<T>(
   schema: z.ZodType<T>,
   options: { systemPrompt?: string; maxTokens?: number; temperature?: number },
 ): Promise<T> {
-  await assertAiBudget();
+  await assertAiBudget("chat");
   const started = Date.now();
   let recorded: Promise<void> | undefined;
   const onUsage = (usage: AiTokenUsage) => {

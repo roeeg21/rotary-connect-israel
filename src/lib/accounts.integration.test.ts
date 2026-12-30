@@ -3,7 +3,7 @@
  * Runs only when TEST_MONGODB_URI is set, and only against this computer:
  *   TEST_MONGODB_URI="mongodb://127.0.0.1:27017/?directConnection=true" npm test
  */
-import { createHash } from "node:crypto";
+import { createHash, pbkdf2Sync, randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -14,6 +14,7 @@ if (uri && !/^mongodb:\/\/(?:[^@/]*@)?(?:127\.0\.0\.1|localhost)(?::\d+)?(?:\/|$
 
 // Each "browser" is a cookie jar; the server functions under test read and write only cookies.
 let jar = new Map<string, string>();
+let address = "203.0.113.7";
 let request = new Request("http://localhost/");
 function newBrowser() {
   request = new Request("http://localhost/");
@@ -24,7 +25,7 @@ vi.mock("@tanstack/react-start/server", () => ({
   getCookie: (name: string) => jar.get(name),
   setCookie: (name: string, value: string) => void jar.set(name, value),
   deleteCookie: (name: string) => void jar.delete(name),
-  getRequestIP: () => "203.0.113.7",
+  getRequestIP: () => address,
   getRequestHeader: () => undefined,
   getRequestProtocol: () => "http",
 }));
@@ -196,12 +197,42 @@ describe.skipIf(!uri)("accounts with a real database", () => {
     expect(user?.passwordHash).toMatch(/^scrypt/);
   });
 
-  it("accepts old password formats once and upgrades them", async () => {
+  it("never accepts passwords stored by the first version, which anyone could plant", async () => {
     await register();
-    const legacy = createHash("sha256").update(PASSWORD).digest("hex");
-    await (await users()).updateOne({}, { $set: { passwordHash: legacy } });
-    await accounts.signInWithPassword(person.email, PASSWORD);
-    expect((await (await users()).findOne({}))?.passwordHash).toMatch(/^scrypt/);
+    const salt = randomBytes(16);
+    const planted = [
+      createHash("sha256").update(PASSWORD).digest("hex"),
+      Buffer.concat([salt, pbkdf2Sync(PASSWORD, salt, 100_000, 32, "sha256")]).toString("base64"),
+    ];
+    for (const passwordHash of planted) {
+      await (await users()).updateOne({}, { $set: { passwordHash } });
+      expect(await failure(accounts.signInWithPassword(person.email, PASSWORD))).toBe(
+        "wrong_credentials",
+      );
+    }
+    // The real owner gets in with an emailed code and can choose a new password.
+    expect(await accounts.signInWithVerifiedEmail(person.email)).toMatchObject({
+      hasPassword: false,
+    });
+    await accounts.changePassword(await sessions.requireSession(), "Another-Pass-99");
+    expect(await accounts.signInWithPassword(person.email, "Another-Pass-99")).toBeTruthy();
+  });
+
+  it("a stranger's attempts do not stop the owner from receiving a code", async () => {
+    for (let i = 0; i < 6; i++) await failure(otp.sendCode(person.email, "sign-in"));
+    address = "198.51.100.9";
+    expect(await failure(otp.sendCode(person.email, "sign-in"))).toBe("succeeded");
+    address = "203.0.113.7";
+  });
+
+  it("the old registration cookie opens nothing after a password change", async () => {
+    const { owner, source } = await prepare();
+    const request = { source, privacy, consent, password: PASSWORD };
+    await accounts.finishRegistration(owner, request);
+    await accounts.changePassword(await sessions.requireSession(), "Another-Pass-99", PASSWORD);
+    jar = newBrowser();
+    expect(await failure(accounts.finishRegistration(owner, request))).toBe("not_found");
+    expect(await sessions.getSession()).toBeNull();
   });
 
   it("one-time codes work once, only for their purpose, and lock after five misses", async () => {
@@ -253,7 +284,9 @@ describe.skipIf(!uri)("accounts with a real database", () => {
     await register();
     const session = await sessions.requireSession();
     expect(await failure(accounts.deleteAccount(session))).toBe("wrong_password");
+    await accounts.startProfileEdit(owners.requireRegistrationOwner(), session);
     await accounts.deleteAccount(session, PASSWORD);
+    expect(await (await mongo.getCollection("drafts")).countDocuments()).toBe(0);
     expect(await (await users()).countDocuments()).toBe(0);
     expect(await sessions.getSession()).toBeNull();
   });

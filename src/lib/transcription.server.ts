@@ -182,6 +182,12 @@ export function voiceUnavailable(): PublicError {
 const statusOf = (error: unknown) => (error as { status?: unknown } | undefined)?.status;
 
 /** No status means the network failed or the call timed out. */
+/** About 32 tokens per second of speech, at roughly 4 KB per second of compressed audio. */
+const estimateTokens = (recording: Recording) => Math.ceil(recording.bytes.byteLength / 125);
+
+const isTimeout = (error: unknown) =>
+  error instanceof Error && /abort|timeout/i.test(`${error.name} ${error.message}`);
+
 function isWorthRetrying(error: unknown): boolean {
   const status = statusOf(error);
   return typeof status !== "number" || status === 408 || status === 429 || status >= 500;
@@ -199,7 +205,7 @@ export async function transcribeRecording(
 
   for (const provider of providers) {
     for (let attempt = 1; attempt <= MAX_ATTEMPTS && !deadline.aborted; attempt++) {
-      await assertAiBudget();
+      await assertAiBudget("voice");
       const startedAt = Date.now();
       const usage = { scope: "voice", provider: provider.name, model: provider.model } as const;
       try {
@@ -218,9 +224,11 @@ export async function transcribeRecording(
         });
         return cleanTranscript(text);
       } catch (error) {
+        // An aborted or broken call may still be billed, so it counts against the daily limit.
+        const refused = typeof statusOf(error) === "number";
         await recordAiUsage({
           ...usage,
-          inputTokens: 0,
+          inputTokens: refused ? 0 : estimateTokens(recording),
           outputTokens: 0,
           ms: Date.now() - startedAt,
           ok: false,
@@ -228,7 +236,7 @@ export async function transcribeRecording(
         logError(`voice-${provider.name}`, error);
         const status = statusOf(error);
         if (![401, 403, 404, 405].includes(Number(status))) misconfigured = false;
-        if (!isWorthRetrying(error)) break;
+        if (isTimeout(error) || !isWorthRetrying(error)) break;
       }
     }
   }

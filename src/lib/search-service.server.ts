@@ -313,12 +313,22 @@ export async function suggestPeople(query: string): Promise<Personal<Suggestions
   };
 }
 
+/** Contact details of registered people are given one profile at a time, never as a list. */
+function withoutRegisteredContact(person: Member): Member {
+  if (!person.contactInfo || memberById(person.id)) return person;
+  const { contactInfo: _, ...rest } = person;
+  return rest;
+}
+
 // --- People ------------------------------------------------------------------------------------
 
 export async function listMembers(): Promise<Personal<Member[]>> {
   await enforceIpLimit(LIMITS.searchPerIp);
   const corpus = await visiblePeopleOrNone();
-  return { personal: !!corpus, data: corpus ? [...members, ...corpus.members] : members };
+  return {
+    personal: !!corpus,
+    data: corpus ? [...members, ...corpus.members.map(withoutRegisteredContact)] : members,
+  };
 }
 
 /** Newest registrations first, then the demo people marked as new. */
@@ -326,14 +336,14 @@ export async function listNewMembers(limit: number): Promise<Personal<Member[]>>
   await enforceIpLimit(LIMITS.searchPerIp);
   const corpus = await visiblePeopleOrNone();
   const people = [...(corpus?.members ?? []), ...members].filter((m) => m.isNew);
-  return { personal: !!corpus, data: people.slice(0, limit) };
+  return { personal: !!corpus, data: people.slice(0, limit).map(withoutRegisteredContact) };
 }
 
 export async function findPeople(ids: string[]): Promise<Personal<Member[]>> {
   await enforceIpLimit(LIMITS.searchPerIp);
   const corpus = await visiblePeopleOrNone();
   const people = [...new Set(ids)].flatMap((id) => profileById(id, corpus) ?? []);
-  return { personal: !!corpus, data: people };
+  return { personal: !!corpus, data: people.map(withoutRegisteredContact) };
 }
 
 export async function findPerson(id: string): Promise<Personal<Member | undefined>> {

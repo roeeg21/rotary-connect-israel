@@ -2,6 +2,7 @@
  * Runs one chat message or one direct edit against the saved registration. Shared by the web server
  * functions and the mobile endpoint.
  */
+import { enforceIpLimit, LIMITS } from "./rate-limit.server";
 import { processUserMessage } from "./ai-service.server";
 import {
   getConversationSession,
@@ -157,6 +158,8 @@ async function loadSession(clientState: ConversationState): Promise<LoadedSessio
     logError("load-chat", error);
   }
   if (!saved) {
+    // Every new chat is stored for weeks, so one visitor may start only so many.
+    if (isDatabaseConfigured()) await enforceIpLimit(LIMITS.newChatPerIp);
     const state = adoptClientState(clientState);
     return { found: false, version: undefined, state, messages: [] };
   }
@@ -203,11 +206,19 @@ export function adoptClientState(client: ConversationState): ConversationState {
   };
 }
 
-const adoptHistory = (history: ChatMessage[]) =>
-  history
+const MAX_ADOPTED_CHARACTERS = 60_000;
+
+/** Keeps the newest messages a device sent for a chat the server has not seen, up to a total size. */
+function adoptHistory(history: ChatMessage[]): ChatMessage[] {
+  let characters = 0;
+  return history
     .filter((item) => item.role !== "system")
-    .map((item) => ({ ...item, content: redactSensitive(item.content) }))
-    .slice(-MAX_SAVED_MESSAGES);
+    .slice(-MAX_SAVED_MESSAGES)
+    .reverse()
+    .filter((item) => (characters += item.content.length + 200) <= MAX_ADOPTED_CHARACTERS)
+    .reverse()
+    .map(({ quickReplies: _, ...item }) => ({ ...item, content: redactSensitive(item.content) }));
+}
 
 // --- Saving: never overwrite what another message saved in the meantime ----------------------------
 

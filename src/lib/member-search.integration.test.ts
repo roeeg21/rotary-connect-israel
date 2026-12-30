@@ -120,6 +120,11 @@ describe.skipIf(!uri)("finding registered people", () => {
     expect(await profile()).toMatch(/zzdana@/);
     expect(await profile()).not.toMatch(/1971|scrypt/);
     expect(await find("Beekeeper")).toContain("Partnername");
+    const lists = [
+      await search.handleMemberList(new Request("http://localhost/api/members?limit=100&offset=0")),
+      await search.handleNewMembers(new Request("http://localhost/api/members/new?limit=50")),
+    ];
+    for (const list of lists) expect(await list.text()).not.toMatch(/7654321|zzdana@/);
 
     jar = dana;
     await accounts.updatePrivacy(await sessions.requireSession(), hidden);

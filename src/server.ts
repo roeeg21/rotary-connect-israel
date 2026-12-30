@@ -2,6 +2,7 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { errorResponse, PublicError, readBody } from "./lib/http.server";
 import { withSecurityHeaders } from "./lib/security-headers";
 
 type ServerEntry = {
@@ -45,13 +46,39 @@ function isH3SwallowedErrorBody(body: string): boolean {
   }
 }
 
+const MAX_SERVER_FUNCTION_BYTES = 512_000;
+
+/**
+ * Server functions read their whole body into memory before any of our checks run. The /api routes
+ * set their own limits.
+ */
+async function limitBody(request: Request): Promise<Request> {
+  if (!request.body || !new URL(request.url).pathname.startsWith("/_serverFn")) return request;
+  const declared = request.headers.get("content-length");
+  if (declared && Number(declared) <= MAX_SERVER_FUNCTION_BYTES) return request;
+  // Too large, or no declared size: this throws once too much has really arrived.
+  const body = await readBody(request, MAX_SERVER_FUNCTION_BYTES);
+  const limited = new Request(request.url, {
+    method: request.method,
+    headers: request.headers,
+    body,
+  });
+  // The server adds the visitor's address to its own request object; rate limits need it.
+  const { ip } = request as Request & { ip?: string };
+  if (ip) Object.defineProperty(limited, "ip", { value: ip });
+  return limited;
+}
+
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const handler = await getServerEntry();
-      const response = await handler.fetch(request, env, ctx);
+      const response = await handler.fetch(await limitBody(request), env, ctx);
       return withSecurityHeaders(request, await normalizeCatastrophicSsrResponse(response));
     } catch (error) {
+      if (error instanceof PublicError) {
+        return withSecurityHeaders(request, errorResponse(error, "request"));
+      }
       console.error(error);
       return withSecurityHeaders(
         request,

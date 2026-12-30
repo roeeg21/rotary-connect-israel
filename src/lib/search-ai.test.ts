@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   embed: vi.fn(),
   budget: vi.fn(),
   usage: vi.fn(),
+  limit: vi.fn(),
 }));
 vi.mock("openai", () => ({
   default: class {
@@ -15,6 +16,11 @@ vi.mock("openai", () => ({
 vi.mock("./ai-budget.server", () => ({
   assertAiBudget: mocks.budget,
   recordAiUsage: mocks.usage,
+}));
+
+vi.mock("./rate-limit.server", async (original) => ({
+  ...(await original<typeof import("./rate-limit.server")>()),
+  enforceIpLimit: mocks.limit,
 }));
 
 const reply = (content: unknown) => ({
@@ -61,6 +67,12 @@ describe("understanding a query with AI", () => {
     expect(mocks.usage).toHaveBeenCalledWith(
       expect.objectContaining({ scope: "search", inputTokens: 100, outputTokens: 20, ok: true }),
     );
+  });
+  it("goes on without AI once a visitor has used their share", async () => {
+    mocks.limit.mockRejectedValue(new Error("limit"));
+    const interpret = await load();
+    expect(await interpret("somebody knowledgeable about blockchain")).toBeTruthy();
+    expect(mocks.complete).not.toHaveBeenCalled();
   });
   it("does not remember searches for a person", async () => {
     const person = { ...intent, searchType: "person", entities: { names: ["Zelda Q"] } };

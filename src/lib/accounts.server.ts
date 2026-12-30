@@ -4,7 +4,13 @@ import { normalizeEmail } from "./auth-shared";
 import { getConversationSession } from "./chat.server";
 import { logError, PublicError } from "./http.server";
 import { getCollection, isDuplicateKeyError, withTransaction } from "./mongo.server";
-import { checkAgainstDecoy, checkPassword, hashPassword, passwordProblem } from "./password.server";
+import {
+  checkAgainstDecoy,
+  checkPassword,
+  hashPassword,
+  isTrustedHash,
+  passwordProblem,
+} from "./password.server";
 import { attachOwnerPhoto, deleteUserPhotos } from "./photos.server";
 import { getInterviewQuestions } from "./registration-interview";
 import { validateRegistration, type PrivacyChoices } from "./registration-input";
@@ -14,6 +20,8 @@ import { createDraft, getDraftDocument, type OwnedDraft } from "./registration-s
 import { enqueueSearchSync, runDueSearchJobs } from "./search-index.server";
 import { endAllSessions, getSession, startSession, type Session } from "./session.server";
 
+/** How long a repeated "create account" request still returns the created account. */
+const COMPLETION_REPLAY_MS = 10 * 60 * 1000;
 const VERIFIED_FOR_MS = 2 * 60 * 60 * 1000;
 
 export type UserDocument = Partial<RegistrationData> & {
@@ -52,7 +60,7 @@ export function toAccountView(user: UserDocument): AccountView {
     club: user.clubId || user.customClub || user.club || "",
     ...(user.photoId && { photo: `/api/photos/${user.photoId}` }),
     onboarded: user.onboarded === true,
-    hasPassword: !!user.passwordHash,
+    hasPassword: isTrustedHash(user.passwordHash),
     privacy: {
       allowSearch: user.privacy?.allowSearch === true,
       showEmail: user.privacy?.showEmail === true,
@@ -117,7 +125,7 @@ export async function finishRegistration(
   const completionId = `${ownerHash}:${request.source.type === "form" ? request.source.draftId : request.source.sessionId}`;
 
   // A repeated click or a retried request returns the account that was already created.
-  const earlier = await completions.findOne({ _id: completionId });
+  const earlier = await completions.findOne({ _id: completionId, expiresAt: { $gt: new Date() } });
   if (earlier) {
     const user = await collection.findOne({ _id: earlier.userId });
     if (user) {
@@ -163,14 +171,14 @@ export async function finishRegistration(
       409,
     );
   }
-  if (isOwnAccount && existing?.passwordHash && request.password) {
+  if (isOwnAccount && isTrustedHash(existing?.passwordHash) && request.password) {
     // Changing a password has its own path that asks for the current one.
     throw new PublicError("password_exists", "Change your password from your profile page.");
   }
   if (request.password) {
     const problem = passwordProblem(request.password);
     if (problem) throw new PublicError(`password_${problem}`, "Please choose a stronger password.");
-  } else if (!existing?.passwordHash) {
+  } else if (!isTrustedHash(existing?.passwordHash)) {
     throw new PublicError("password_required", "Please choose a password.");
   }
   const passwordHash = request.password ? await hashPassword(request.password) : undefined;
@@ -211,7 +219,7 @@ export async function finishRegistration(
       await enqueueSearchSync(userId, transaction);
       await completions.updateOne(
         { _id: completionId },
-        { $set: { userId, expiresAt: new Date(now.getTime() + 24 * 60 * 60 * 1000) } },
+        { $set: { userId, expiresAt: new Date(now.getTime() + COMPLETION_REPLAY_MS) } },
         { ...options, upsert: true },
       );
     });
@@ -275,7 +283,7 @@ export async function signInWithPassword(email: string, password: string): Promi
   const collection = await users();
   const user = await collection.findOne({ emailLower: email });
   const wrong = () => new PublicError("wrong_credentials", "Incorrect email or password.", 401);
-  if (!user?.passwordHash) {
+  if (!user || !isTrustedHash(user.passwordHash)) {
     await checkAgainstDecoy(password);
     throw wrong();
   }
@@ -315,6 +323,11 @@ async function confirmIdentity(session: Session, user: UserDocument, password?: 
   throw new PublicError("wrong_password", "Please enter your current password.", 403);
 }
 
+/** The browser that registered must not get back in after a password change. */
+async function forgetCompletions(userId: ObjectId): Promise<void> {
+  await (await getCollection<CompletionDocument>("completions")).deleteMany({ userId });
+}
+
 async function requireUser(session: Session): Promise<UserDocument> {
   const user = await (await users()).findOne({ _id: session.userId });
   if (!user) throw new PublicError("signed_out", "Please sign in first.", 401);
@@ -335,6 +348,7 @@ export async function changePassword(
     await users()
   ).updateOne({ _id: user._id }, { $set: { passwordHash, updatedAt: new Date() } });
   await endAllSessions(user._id);
+  await forgetCompletions(user._id);
   await startSession(user._id, "password");
 }
 
@@ -370,9 +384,14 @@ export async function deleteAccount(session: Session, currentPassword?: string):
   const collection = await users();
   await withTransaction(async (transaction?: ClientSession) => {
     await collection.deleteOne({ _id: user._id }, transaction ? { session: transaction } : {});
+    // An unfinished profile edit holds the same personal details as the account.
+    await (
+      await getCollection("drafts")
+    ).deleteMany({ accountId: user._id }, transaction ? { session: transaction } : {});
     await deleteUserPhotos(user._id, transaction);
     await enqueueSearchSync(user._id, transaction);
   });
   await endAllSessions(user._id);
+  await forgetCompletions(user._id);
   await runDueSearchJobs(5);
 }

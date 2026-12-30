@@ -86,3 +86,16 @@ it("waits for persistence before returning and stores the latest user message ex
   await pending;
   expect(returned).toBe(true);
 });
+
+it("keeps only the newest part of a very long history sent for an unknown chat", async () => {
+  const state = createInitialState("session", "he");
+  vi.mocked(getConversationSession).mockResolvedValue(null);
+  vi.mocked(processUserMessage).mockResolvedValue({
+    state,
+    messages: [createMessage("assistant", "ok")],
+  });
+  const history = Array.from({ length: 1000 }, () => createMessage("user", "x".repeat(5000)));
+  await processChatTurn("hello", state, history);
+  const [, saved] = vi.mocked(saveConversationSession).mock.lastCall!;
+  expect(JSON.stringify(saved).length).toBeLessThan(80_000);
+});
