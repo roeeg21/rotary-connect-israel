@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 
 import { CODE_LENGTH } from "@/lib/auth-shared";
+import { useI18n } from "@/lib/i18n";
 
 /** One field for the emailed code: pasting, phone autofill and screen readers all just work. */
 export function CodeInput({
@@ -21,6 +22,7 @@ export function CodeInput({
   /** Id of the visible error message, when there is one. */
   errorId?: string | undefined;
 }) {
+  const { lang } = useI18n();
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!disabled) input.current?.focus();
@@ -46,9 +48,14 @@ export function CodeInput({
         }}
         disabled={disabled}
         aria-invalid={!!errorId}
-        aria-describedby={errorId}
+        aria-describedby={errorId ? `${errorId} ${id}-hint` : `${id}-hint`}
         className="field mt-1.5 h-14 text-center text-2xl font-bold tracking-[0.4em] tabular-nums"
       />
+      <p id={`${id}-hint`} className="text-muted-foreground mt-2 text-sm">
+        {lang === "he"
+          ? "הקוד לא הגיע? בדקו גם בתיקיית הספאם."
+          : "No code yet? Check your spam folder too."}
+      </p>
     </div>
   );
 }
