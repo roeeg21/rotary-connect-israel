@@ -24,7 +24,6 @@ const PhotoCamera = lazy(() => import("./PhotoCamera"));
 
 export type PhotoPickerProps = {
   language: "he" | "en";
-  target?: "registration" | "account" | undefined;
   /** Called with the address of the saved photo, or null after it was removed. */
   onChange?: ((photoUrl: string | null) => void) | undefined;
   /** "account" changes the signed-in person's photo right away. */

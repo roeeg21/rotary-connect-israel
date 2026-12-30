@@ -128,6 +128,17 @@ export function isDuplicateKeyError(error: unknown): boolean {
   return error instanceof MongoServerError && error.code === 11000;
 }
 
+/** The driver can wrap the server's answer in its own "retryable writes" error. */
+function isStandaloneServerError(error: unknown): boolean {
+  const original = (error as { originalError?: unknown } | undefined)?.originalError;
+  return [error, original].some(
+    (item) =>
+      item instanceof Error &&
+      (item as MongoServerError).code === 20 &&
+      /Transaction numbers are only allowed/i.test(item.message),
+  );
+}
+
 /**
  * Runs all writes together or not at all. Standalone development servers cannot run transactions,
  * so there (and only there) the same steps run in order; every step must therefore be idempotent.
@@ -140,11 +151,7 @@ export async function withTransaction<T>(
   try {
     return await session.withTransaction(() => work(session));
   } catch (error) {
-    const standalone =
-      error instanceof MongoServerError &&
-      error.code === 20 &&
-      /Transaction numbers are only allowed/i.test(error.message);
-    if (!standalone) throw error;
+    if (!isStandaloneServerError(error)) throw error;
     return await work(undefined);
   } finally {
     await session.endSession();
