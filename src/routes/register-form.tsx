@@ -1160,7 +1160,7 @@ function MilitaryStep({ formData, updateFormData, tr, lang }: StepProps) {
             updateFormData({
               military: {
                 ...formData.military,
-                framework: e.target.value as RegistrationData["military"]["framework"],
+                framework: e.target.value as NonNullable<RegistrationData["military"]>["framework"],
                 served: e.target.value !== "none" && e.target.value !== "",
               },
             })
