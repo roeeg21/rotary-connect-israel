@@ -8,6 +8,10 @@ import {
   type ReactNode,
 } from "react";
 
+import { getMyAccount, signOutOfAccount } from "./account.functions";
+import type { PrivacyChoices } from "./registration-input";
+
+/** A copy for display only. The server checks the real session on every request. */
 export type Account = {
   firstName: string;
   lastName: string;
@@ -15,6 +19,8 @@ export type Account = {
   club: string;
   photo?: string;
   onboarded: boolean;
+  hasPassword?: boolean;
+  privacy?: PrivacyChoices;
 };
 
 type State = {
@@ -74,6 +80,21 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  // The remembered copy can be out of date: signed out elsewhere, expired or changed.
+  useEffect(() => {
+    let current = true;
+    void getMyAccount()
+      .then((result) => {
+        if (current && result.ok) update((s) => ({ ...s, account: result.data }));
+      })
+      .catch(() => {
+        /* offline: keep showing the remembered copy */
+      });
+    return () => {
+      current = false;
+    };
+  }, [update]);
+
   const value = useMemo<Ctx>(
     () => ({
       ...state,
@@ -102,7 +123,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         return true;
       },
       signIn: (account) => update((s) => ({ ...s, account })),
-      signOut: () => update((s) => ({ ...s, account: null })),
+      signOut: () => {
+        // Searches and viewed people should not be left for the next person on this device.
+        update((s) => ({ ...s, account: null, recentSearches: [], recentlyViewed: [] }));
+        void signOutOfAccount().catch(() => {});
+      },
     }),
     [state, update],
   );

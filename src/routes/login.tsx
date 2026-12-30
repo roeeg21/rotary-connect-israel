@@ -1,10 +1,14 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, KeyRound, Loader2, Mail } from "lucide-react";
-import { useState, useRef, useEffect } from "react";
+import { useState } from "react";
 
 import { Shapes } from "@/components/brand/Shapes";
 import { SpinningWheel } from "@/components/brand/SpinningWheel";
-import { useAppState } from "@/lib/app-state";
+import { CodeInput } from "@/components/registration/CodeInput";
+import { PasswordField } from "@/components/registration/PasswordField";
+import { useAppState, type Account } from "@/lib/app-state";
+import { authMessage } from "@/lib/auth-messages";
+import { CODE_LENGTH } from "@/lib/auth-shared";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/login")({
@@ -26,237 +30,78 @@ function LoginPage() {
   const navigate = useNavigate();
   const { signIn } = useAppState();
 
-  // Form state
   const [step, setStep] = useState<LoginStep>("email");
   const [email, setEmail] = useState("");
   const [sessionKey, setSessionKey] = useState("");
-  const [otpDigits, setOtpDigits] = useState(["", "", "", ""]);
+  const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // OTP input refs
-  const otpRefs = [
-    useRef<HTMLInputElement>(null),
-    useRef<HTMLInputElement>(null),
-    useRef<HTMLInputElement>(null),
-    useRef<HTMLInputElement>(null),
-  ];
-
   const he = lang === "he";
   const Arrow = dir === "rtl" ? ChevronLeft : ChevronRight;
 
-  // Focus first OTP input when step changes to OTP
-  useEffect(() => {
-    if (step === "otp") {
-      otpRefs[0].current?.focus();
-    }
-  }, [step]);
-
-  // Handle email submission - go to method selection
-  const handleEmailSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-    setStep("method");
+  type Reply = {
+    success: boolean;
+    code?: string;
+    sessionKey?: string;
+    email?: string;
+    user?: Account | null;
   };
-
-  // Handle selecting OTP method
-  const handleSelectOtp = async () => {
+  /** Sends one sign-in request. Returns the reply only when it succeeded. */
+  const post = async (path: string, body: object): Promise<Reply | undefined> => {
     setError("");
     setIsLoading(true);
-
     try {
-      const response = await fetch("/api/auth/send-otp", {
+      const response = await fetch(`/api/auth/${path}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify(body),
       });
-
-      const data = await response.json();
-
-      if (!data.success) {
-        setError(data.error || (he ? "שגיאה בשליחת הקוד" : "Failed to send code"));
-        return;
-      }
-
-      setSessionKey(data.sessionKey);
-      setStep("otp");
+      const data = (await response.json()) as Reply;
+      if (data.success) return data;
+      setError(authMessage(data.code, lang));
     } catch {
-      setError(he ? "שגיאה בשליחת הקוד. נסו שוב." : "Failed to send code. Please try again.");
+      setError(authMessage(undefined, lang));
     } finally {
       setIsLoading(false);
     }
+    return undefined;
   };
 
-  // Handle selecting password method
-  const handleSelectPassword = () => {
+  const goTo = (next: LoginStep) => {
+    setStep(next);
+    setCode("");
+    setPassword("");
     setError("");
-    setStep("password");
   };
 
-  // Handle password submission
-  const handlePasswordSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-    setIsLoading(true);
+  const sendCode = async () => {
+    const reply = await post("send-otp", { email });
+    if (!reply?.sessionKey) return;
+    setSessionKey(reply.sessionKey);
+    goTo("otp");
+  };
 
-    try {
-      const response = await fetch("/api/auth/verify-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-      });
-
-      const data = await response.json();
-
-      if (!data.success) {
-        setError(data.error || (he ? "סיסמה שגויה" : "Invalid password"));
-        return;
-      }
-
-      // Success! Set account and navigate
-      signIn({
-        onboarded: true,
-        firstName: data.user?.firstName || "",
-        lastName: data.user?.lastName || "",
-        email: data.email || email,
-        club: data.user?.club || "",
-      });
-
+  const verifyCode = async (entered: string) => {
+    const reply = await post("verify-otp", { sessionKey, code: entered });
+    if (!reply) {
+      setCode("");
+    } else if (reply.user) {
+      signIn(reply.user);
       void navigate({ to: "/" });
-    } catch {
-      setError(he ? "שגיאה בכניסה. נסו שוב." : "Failed to sign in. Please try again.");
-    } finally {
-      setIsLoading(false);
+    } else {
+      // The address is confirmed but has no account yet.
+      void navigate({ to: "/register-form", search: { email: reply.email ?? email } });
     }
   };
 
-  // Handle OTP digit input
-  const handleOtpChange = (index: number, value: string) => {
-    // Only allow digits
-    const digit = value.replace(/\D/g, "").slice(-1);
-
-    const newDigits = [...otpDigits];
-    newDigits[index] = digit;
-    setOtpDigits(newDigits);
-    setError("");
-
-    // Auto-advance to next input
-    if (digit && index < 3) {
-      otpRefs[index + 1].current?.focus();
-    }
-
-    // Auto-submit when all digits are entered
-    if (digit && index === 3) {
-      const fullCode = [...newDigits.slice(0, 3), digit].join("");
-      if (fullCode.length === 4) {
-        void verifyOtp(fullCode);
-      }
-    }
-  };
-
-  // Handle OTP backspace
-  const handleOtpKeyDown = (index: number, e: React.KeyboardEvent) => {
-    if (e.key === "Backspace" && !otpDigits[index] && index > 0) {
-      otpRefs[index - 1].current?.focus();
-    }
-  };
-
-  // Handle OTP paste
-  const handleOtpPaste = (e: React.ClipboardEvent) => {
-    e.preventDefault();
-    const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 4);
-    if (pasted.length === 4) {
-      const digits = pasted.split("");
-      setOtpDigits(digits);
-      otpRefs[3].current?.focus();
-      void verifyOtp(pasted);
-    }
-  };
-
-  // Verify OTP
-  const verifyOtp = async (code: string) => {
-    setError("");
-    setIsLoading(true);
-
-    try {
-      const response = await fetch("/api/auth/verify-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionKey, code }),
-      });
-
-      const data = await response.json();
-
-      if (!data.success) {
-        setError(data.error || (he ? "קוד שגוי" : "Invalid code"));
-        // Clear OTP on error
-        setOtpDigits(["", "", "", ""]);
-        otpRefs[0].current?.focus();
-        return;
-      }
-
-      // Success! Set account and navigate
-      signIn({
-        onboarded: false,
-        firstName: "",
-        lastName: "",
-        email: data.email,
-        club: "",
-      });
-
-      // Navigate to registration to complete profile
-      void navigate({ to: "/register-form" });
-    } catch {
-      setError(he ? "שגיאה באימות הקוד. נסו שוב." : "Failed to verify code. Please try again.");
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  // Resend OTP
-  const handleResend = async () => {
-    setError("");
-    setIsLoading(true);
-    setOtpDigits(["", "", "", ""]);
-
-    try {
-      const response = await fetch("/api/auth/send-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
-      });
-
-      const data = await response.json();
-
-      if (!data.success) {
-        setError(data.error || (he ? "שגיאה בשליחת הקוד" : "Failed to send code"));
-        return;
-      }
-
-      setSessionKey(data.sessionKey);
-      otpRefs[0].current?.focus();
-    } catch {
-      setError(he ? "שגיאה בשליחת הקוד. נסו שוב." : "Failed to send code. Please try again.");
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  // Go back to email step
-  const handleBackToEmail = () => {
-    setStep("email");
-    setOtpDigits(["", "", "", ""]);
-    setPassword("");
-    setError("");
-  };
-
-  // Go back to method selection
-  const handleBackToMethod = () => {
-    setStep("method");
-    setOtpDigits(["", "", "", ""]);
-    setPassword("");
-    setError("");
+  const signInWithPassword = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const reply = await post("verify-password", { email, password });
+    if (!reply?.user) return;
+    signIn(reply.user);
+    void navigate({ to: "/" });
   };
 
   const titles: Record<LoginStep, string> = {
@@ -271,7 +116,7 @@ function LoginPage() {
     </p>
   );
   const changeMethod = (
-    <button type="button" onClick={handleBackToMethod} disabled={isLoading} className="text-link">
+    <button type="button" onClick={() => goTo("method")} disabled={isLoading} className="text-link">
       {he ? "כניסה בדרך אחרת" : "Sign in another way"}
     </button>
   );
@@ -284,8 +129,8 @@ function LoginPage() {
           <p className="text-muted-foreground mt-2 text-sm">
             {step === "otp"
               ? he
-                ? "שלחנו קוד בן 4 ספרות אל"
-                : "We sent a 4-digit code to"
+                ? `שלחנו קוד בן ${CODE_LENGTH} ספרות אל`
+                : `We sent a ${CODE_LENGTH}-digit code to`
               : he
                 ? "החשבון של"
                 : "Account:"}{" "}
@@ -295,7 +140,12 @@ function LoginPage() {
 
         <div className="mt-8">
           {step === "email" && (
-            <form onSubmit={handleEmailSubmit}>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                goTo("method");
+              }}
+            >
               <label htmlFor="login-email" className="field-label">
                 {t("email")}
               </label>
@@ -327,8 +177,12 @@ function LoginPage() {
                   <MethodButton
                     icon={<Mail className="size-5" strokeWidth={1.75} aria-hidden />}
                     title={he ? "קוד חד־פעמי" : "One-time code"}
-                    hint={he ? "נשלח קוד בן 4 ספרות לדוא״ל" : "We'll email you a 4-digit code"}
-                    onClick={() => void handleSelectOtp()}
+                    hint={
+                      he
+                        ? `נשלח קוד בן ${CODE_LENGTH} ספרות לדוא״ל`
+                        : `We'll email you a ${CODE_LENGTH}-digit code`
+                    }
+                    onClick={() => void sendCode()}
                     disabled={isLoading}
                     trailing={
                       isLoading ? (
@@ -344,7 +198,7 @@ function LoginPage() {
                     icon={<KeyRound className="size-5" strokeWidth={1.75} aria-hidden />}
                     title={he ? "סיסמה" : "Password"}
                     hint={he ? "הסיסמה שבחרתם בהרשמה" : "The one you chose when registering"}
-                    onClick={handleSelectPassword}
+                    onClick={() => goTo("password")}
                     disabled={isLoading}
                     trailing={<Arrow className="size-5" aria-hidden />}
                   />
@@ -355,25 +209,15 @@ function LoginPage() {
           )}
 
           {step === "password" && (
-            <form onSubmit={handlePasswordSubmit}>
-              <label htmlFor="login-password" className="field-label">
-                {he ? "סיסמה" : "Password"}
-              </label>
-              <input
+            <form onSubmit={(event) => void signInWithPassword(event)}>
+              <input type="email" value={email} autoComplete="username" readOnly hidden />
+              <PasswordField
                 id="login-password"
-                type="password"
-                required
-                autoFocus
-                autoComplete="current-password"
+                language={lang}
+                label={he ? "סיסמה" : "Password"}
                 value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  setError("");
-                }}
-                aria-invalid={!!error}
-                aria-describedby={error ? "login-error" : undefined}
-                className="field mt-1.5 h-12"
-                disabled={isLoading}
+                onChange={setPassword}
+                autoComplete="current-password"
               />
               {errorMessage}
               <button
@@ -389,35 +233,20 @@ function LoginPage() {
 
           {step === "otp" && (
             <>
-              <div
-                className="flex justify-center gap-3"
-                dir="ltr"
-                role="group"
-                aria-label={titles.otp}
-              >
-                {otpDigits.map((digit, index) => (
-                  <input
-                    key={index}
-                    ref={otpRefs[index]}
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete={index === 0 ? "one-time-code" : "off"}
-                    aria-label={he ? `ספרה ${index + 1} מתוך 4` : `Digit ${index + 1} of 4`}
-                    maxLength={1}
-                    value={digit}
-                    onChange={(e) => handleOtpChange(index, e.target.value)}
-                    onKeyDown={(e) => handleOtpKeyDown(index, e)}
-                    onPaste={index === 0 ? handleOtpPaste : undefined}
-                    disabled={isLoading}
-                    className="field h-14 w-14 px-0 text-center text-2xl font-bold"
-                  />
-                ))}
-              </div>
+              <CodeInput
+                id="login-code"
+                label={he ? "הקוד מהדוא״ל" : "Code from the email"}
+                value={code}
+                onChange={setCode}
+                onComplete={(entered) => void verifyCode(entered)}
+                disabled={isLoading}
+                errorId={error ? "login-error" : undefined}
+              />
               {errorMessage}
               <div className="mt-4 flex justify-center">
                 <button
                   type="button"
-                  onClick={() => void handleResend()}
+                  onClick={() => void sendCode()}
                   disabled={isLoading}
                   className="btn btn-secondary"
                 >
@@ -431,7 +260,7 @@ function LoginPage() {
 
         <div className="mt-4 text-sm">
           {step === "method" && (
-            <button type="button" onClick={handleBackToEmail} className="text-link">
+            <button type="button" onClick={() => goTo("email")} className="text-link">
               {he ? "שינוי כתובת הדוא״ל" : "Change email address"}
             </button>
           )}

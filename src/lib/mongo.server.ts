@@ -29,7 +29,11 @@ export const COLLECTIONS = {
 } as const;
 export type CollectionName = keyof typeof COLLECTIONS;
 
-type MongoState = { uri?: string; client?: Promise<MongoClient>; indexes: Map<string, Promise<void>> };
+type MongoState = {
+  uri?: string;
+  client?: Promise<MongoClient>;
+  indexes: Map<string, Promise<void>>;
+};
 const holder = globalThis as typeof globalThis & { __rotaryMongo?: MongoState };
 const state = (): MongoState => (holder.__rotaryMongo ??= { indexes: new Map() });
 
@@ -101,14 +105,18 @@ export const INDEXES: Partial<Record<CollectionName, IndexSpec[]>> = {
   aiUsage: [ttl("ai_usage_ttl")],
 };
 
-export async function getCollection<T extends Document>(name: CollectionName): Promise<Collection<T>> {
+export async function getCollection<T extends Document>(
+  name: CollectionName,
+): Promise<Collection<T>> {
   const db = await getDb();
   const collection = db.collection<T>(COLLECTIONS[name]());
   const cacheKey = `${db.databaseName}:${collection.collectionName}`;
   const { indexes } = state();
   if (!indexes.has(cacheKey)) {
     const specs = INDEXES[name];
-    const creating = specs ? collection.createIndexes(specs as never).then(() => {}) : Promise.resolve();
+    const creating = specs
+      ? collection.createIndexes(specs as never).then(() => {})
+      : Promise.resolve();
     indexes.set(cacheKey, creating);
     creating.catch(() => indexes.delete(cacheKey));
   }

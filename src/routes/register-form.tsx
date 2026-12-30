@@ -1,25 +1,24 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
 import {
   ArrowLeft,
   ArrowRight,
   ChevronLeft,
   ChevronRight,
-  Eye,
-  EyeOff,
-  Lock,
   MessageSquare,
   Plus,
   Trash2,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
+import { FinishRegistration } from "@/components/registration/FinishRegistration";
+import { PhotoPicker } from "@/components/registration/PhotoPicker";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { clubs } from "@/data/clubs";
 import { useAppState } from "@/lib/app-state";
+import { authMessage } from "@/lib/auth-messages";
 import { useI18n } from "@/lib/i18n";
 import {
   type RegistrationData,
@@ -45,23 +44,18 @@ import {
 } from "@/lib/registration-schema";
 import {
   createDraft,
+  getMyDraft,
+  startEditingProfile,
   updateDraft,
-  completeRegistration,
-  getDraftByEmail,
 } from "@/lib/registration.functions";
 import { generateId } from "@/lib/utils";
 
-// Search params schema for pre-filled data from chatbot
+// Personal details never travel in the address bar, apart from an email typed at sign-in
 const searchParamsSchema = z.object({
-  firstName: z.string().optional(),
-  lastName: z.string().optional(),
-  email: z.string().optional(),
-  phone: z.string().optional(),
-  city: z.string().optional(),
-  profession: z.string().optional(),
-  workplace: z.string().optional(),
-  club: z.string().optional(),
-  draftId: z.string().optional(),
+  email: z.string().max(254).optional().catch(undefined),
+  draftId: z.string().max(64).optional().catch(undefined),
+  /** Opens the signed-in person's saved profile. */
+  edit: z.boolean().optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/register-form")({
@@ -131,46 +125,26 @@ function RegisterPage() {
   const { lang, dir } = useI18n();
   const searchParams = Route.useSearch();
 
-  // Server functions
-  const createDraftFn = useServerFn(createDraft);
-  const updateDraftFn = useServerFn(updateDraft);
-  const completeRegistrationFn = useServerFn(completeRegistration);
-  const getDraftByEmailFn = useServerFn(getDraftByEmail);
-
   const he = lang === "he";
   const tr = useCallback((heText: string, enText: string) => (he ? heText : enText), [he]);
   const isRTL = dir === "rtl";
 
   // Form state
   const [currentStep, setCurrentStep] = useState<RegistrationStep>("personal");
-  const [draftId, setDraftId] = useState<string | null>(searchParams.draftId || null);
+  const [draftId, setDraftId] = useState<string | null>(null);
+  const [isEditing, setIsEditing] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [completedSteps, setCompletedSteps] = useState<RegistrationStep[]>([]);
 
-  // Password setup state (for final step)
-  const [showPasswordSetup, setShowPasswordSetup] = useState(false);
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [isFinishing, setIsFinishing] = useState(false);
+  const [saveProblem, setSaveProblem] = useState<string | null>(null);
 
-  // Form data - initialized from search params
-  const [formData, setFormData] = useState<Partial<RegistrationData>>(() => ({
-    firstName: searchParams.firstName || "",
-    lastName: searchParams.lastName || "",
-    email: searchParams.email || "",
-    phone: searchParams.phone || "",
-    city: searchParams.city || "",
-    clubId: searchParams.club || "",
-    currentEmployment:
-      searchParams.profession || searchParams.workplace
-        ? {
-            role: searchParams.profession || "",
-            employer: searchParams.workplace || "",
-          }
-        : undefined,
+  const [formData, setFormData] = useState<Partial<RegistrationData>>({
+    firstName: "",
+    lastName: "",
+    email: searchParams.email ?? "",
     registrationMethod: "form",
-  }));
+  });
 
   // Update form data helper
   const updateFormData = useCallback((updates: Partial<RegistrationData>) => {
@@ -187,29 +161,84 @@ function RegisterPage() {
     return Array.from({ length: 70 }, (_, i) => y - i);
   }, []);
 
-  // Auto-save draft periodically
+  type Draft = Extract<Awaited<ReturnType<typeof getMyDraft>>, { ok: true }>["data"];
+  const version = useRef(0);
+  const openDraft = useCallback((draft: NonNullable<Draft>) => {
+    version.current = draft.version;
+    setDraftId(draft.id);
+    setIsEditing(draft.editing);
+    setFormData((prev) => ({ ...prev, ...(draft.data as Partial<RegistrationData>) }));
+    setCompletedSteps(draft.completedSteps);
+    // The last screen is reached again on purpose, never by reloading.
+    setCurrentStep(draft.editing ? "review" : draft.currentStep);
+  }, []);
+
+  // Continue where this browser stopped: a chat that moved here, a saved profile, or the last form
+  const { draftId: requestedDraft, edit, email: confirmedEmail } = searchParams;
   useEffect(() => {
-    if (!draftId || !formData.email) return;
+    let current = true;
+    setIsLoading(true);
+    const load = edit
+      ? startEditingProfile()
+      : getMyDraft({ data: requestedDraft ? { id: requestedDraft } : {} });
+    void load
+      .then((result) => {
+        if (!current) return;
+        if (!result.ok) {
+          if (edit) setSaveProblem(result.code);
+        } else if (result.data) {
+          openDraft(result.data);
+          // The address just confirmed at sign-in wins over an older draft.
+          if (confirmedEmail) updateFormData({ email: confirmedEmail });
+        }
+      })
+      .catch(() => {
+        // The form still works; saving is tried again at the next step.
+      })
+      .finally(() => {
+        if (current) setIsLoading(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [requestedDraft, edit, confirmedEmail, openDraft, updateFormData]);
 
-    const timer = setTimeout(async () => {
-      try {
-        await updateDraftFn({
-          data: {
-            id: draftId,
-            updates: {
-              data: formData,
-              currentStep,
-              completedSteps,
-            },
-          },
-        });
-      } catch (error) {
-        console.error("Auto-save failed:", error);
-      }
-    }, 5000);
+  // Saves run one after another, each on top of the version the previous one returned
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
+  const save = useCallback(
+    (step: RegistrationStep, done: RegistrationStep[]): Promise<void> => {
+      const work = saving.current.then(async () => {
+        const result = draftId
+          ? await updateDraft({
+              data: {
+                id: draftId,
+                version: version.current,
+                updates: { data: formData, currentStep: step, completedSteps: done },
+              },
+            })
+          : await createDraft({ data: { method: "form", initialData: formData } });
+        if (!result.ok) throw new Error(result.code);
+        version.current = result.data.version;
+        setDraftId(result.data.id);
+        if (result.data.rejected?.length) throw new Error("incomplete");
+        setSaveProblem(null);
+      });
+      saving.current = work.catch((error: unknown) => {
+        setSaveProblem(error instanceof Error ? error.message : "network");
+      });
+      return work;
+    },
+    [draftId, formData],
+  );
 
+  // Save shortly after typing stops
+  useEffect(() => {
+    if (!draftId || isFinishing) return;
+    const timer = setTimeout(() => {
+      void save(currentStep, completedSteps).catch(() => {});
+    }, 3000);
     return () => clearTimeout(timer);
-  }, [formData, draftId, currentStep, completedSteps, updateDraftFn]);
+  }, [draftId, isFinishing, currentStep, completedSteps, save]);
 
   // Navigation functions
   const goToStep = useCallback((step: RegistrationStep) => {
@@ -224,14 +253,14 @@ function RegisterPage() {
       if (!completedSteps.includes(currentStep)) {
         setCompletedSteps((prev) => [...prev, currentStep]);
       }
-      goToStep(REGISTRATION_STEPS[nextIndex]);
+      goToStep(REGISTRATION_STEPS[nextIndex] ?? "review");
     }
   }, [currentStepIndex, currentStep, completedSteps, goToStep]);
 
   const goBack = useCallback(() => {
     const prevIndex = currentStepIndex - 1;
     if (prevIndex >= 0) {
-      goToStep(REGISTRATION_STEPS[prevIndex]);
+      goToStep(REGISTRATION_STEPS[prevIndex] ?? "personal");
     }
   }, [currentStepIndex, goToStep]);
 
@@ -270,232 +299,58 @@ function RegisterPage() {
         }
         return true;
 
-      case "review":
-        if (!formData.consent?.dataAccuracy) {
-          return fail(
-            "dataAccuracy",
-            tr("נא לאשר את נכונות הפרטים", "Please confirm data accuracy"),
-          );
-        }
-        if (!formData.consent?.privacyNotice) {
-          return fail(
-            "privacyNotice",
-            tr("נא לאשר את מדיניות הפרטיות", "Please accept privacy policy"),
-          );
-        }
-        return true;
-
       default:
         return true;
     }
   }, [currentStep, formData, tr, fail]);
 
-  // Handle next button click
+  // Save, then move on. A failed save stops here so nothing is lost without a word.
   const handleNext = useCallback(async () => {
     if (!validateCurrentStep()) return;
-
-    // Create draft if this is the first step and we don't have one
-    if (currentStep === "personal" && !draftId && formData.email) {
-      setIsLoading(true);
-      try {
-        // Check for existing draft
-        const existingDraft = await getDraftByEmailFn({ data: { email: formData.email } });
-        if (existingDraft) {
-          // Resume existing draft
-          setDraftId(existingDraft.id);
-          setFormData((prev) => ({ ...prev, ...existingDraft.data }));
-          setCompletedSteps(existingDraft.completedSteps);
-          toast.info(
-            tr("נמצאה הרשמה קודמת - ממשיכים ממנה", "Found previous registration - resuming"),
-          );
-        } else {
-          // Create new draft
-          const draft = await createDraftFn({
-            data: {
-              method: "form",
-              email: formData.email,
-              initialData: formData,
-            },
-          });
-          setDraftId(draft.id);
-        }
-      } catch (error) {
-        console.error("Failed to create draft:", error);
-      } finally {
-        setIsLoading(false);
+    const done = [...new Set([...completedSteps, currentStep])];
+    const next = REGISTRATION_STEPS[currentStepIndex + 1] ?? "review";
+    setIsLoading(true);
+    try {
+      await save(next, done);
+      if (currentStep === "review") {
+        setIsFinishing(true);
+        window.scrollTo({ top: 0 });
+      } else {
+        goNext();
       }
+    } catch {
+      // The message is shown above the buttons.
+    } finally {
+      setIsLoading(false);
     }
+  }, [validateCurrentStep, completedSteps, currentStep, currentStepIndex, save, goNext]);
 
-    // If on review step, show password setup
-    if (currentStep === "review") {
-      setShowPasswordSetup(true);
-      return;
-    }
-
-    goNext();
-  }, [
-    currentStep,
-    draftId,
-    formData,
-    validateCurrentStep,
-    getDraftByEmailFn,
-    createDraftFn,
-    goNext,
-    tr,
-  ]);
-
-  // Handle password submission and final registration
-  const handlePasswordSubmit = useCallback(
-    async (e: React.FormEvent) => {
-      e.preventDefault();
-      setPasswordError(null);
-
-      if (password.length < 6) {
-        setPasswordError(
-          tr("הסיסמה חייבת להכיל לפחות 6 תווים", "Password must be at least 6 characters"),
-        );
-        return;
-      }
-
-      if (password !== confirmPassword) {
-        setPasswordError(tr("הסיסמאות אינן תואמות", "Passwords do not match"));
-        return;
-      }
-
-      setIsLoading(true);
-
-      try {
-        if (draftId) {
-          // Save final data and complete registration
-          await updateDraftFn({
-            data: {
-              id: draftId,
-              updates: {
-                data: formData,
-                completedSteps: [...completedSteps, "review"],
-              },
-            },
-          });
-
-          const result = await completeRegistrationFn({
-            data: { draftId, password },
-          });
-
-          if (!result.success) {
-            throw new Error(result.error || "Registration failed");
-          }
-        }
-
-        // Sign in the user
-        signIn({
-          firstName: formData.firstName || "",
-          lastName: formData.lastName || "",
-          email: formData.email || "",
-          club: formData.customClub || formData.clubId || "",
-          onboarded: true,
-        });
-
-        toast.success(tr("ברוכים הבאים לרשת!", "Welcome to the network!"));
-        await navigate({ to: "/me" });
-      } catch (error) {
-        console.error("Registration failed:", error);
-        setPasswordError(tr("אירעה שגיאה. נסו שוב.", "An error occurred. Please try again."));
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [
-      password,
-      confirmPassword,
-      draftId,
-      formData,
-      completedSteps,
-      updateDraftFn,
-      completeRegistrationFn,
-      signIn,
-      navigate,
-      tr,
-    ],
-  );
-
-  // Password setup screen
-  if (showPasswordSetup) {
+  if (isFinishing && draftId) {
     return (
-      <div className="container-narrow pt-10 sm:pt-14" dir={dir}>
-        <div className="mx-auto max-w-md">
-          <div className="mb-8">
-            <h1 className="text-2xl font-bold text-foreground">
-              {tr(`ברוכים הבאים, ${formData.firstName}!`, `Welcome, ${formData.firstName}!`)}
-            </h1>
-            <p className="mt-2 text-muted-foreground">
-              {tr("נשאר רק לבחור סיסמה לחשבון", "All that is left is to choose a password")}
-            </p>
-          </div>
-
-          <form onSubmit={handlePasswordSubmit} className="space-y-4">
-            <Field label={tr("סיסמה", "Password")} required>
-              <div className="relative">
-                <Lock className="absolute start-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" />
-                <input
-                  type={showPassword ? "text" : "password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={tr("לפחות 6 תווים", "At least 6 characters")}
-                  className={`${inputCls} pe-12 ps-11`}
-                  required
-                  minLength={6}
-                  autoComplete="new-password"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="btn-icon absolute end-0 top-1/2 -translate-y-1/2"
-                  aria-label={tr("הצגת הסיסמה", "Show password")}
-                  aria-pressed={showPassword}
-                >
-                  {showPassword ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
-                </button>
-              </div>
-            </Field>
-
-            <Field label={tr("אימות סיסמה", "Confirm Password")} required>
-              <div className="relative">
-                <Lock className="absolute start-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" />
-                <input
-                  type={showPassword ? "text" : "password"}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder={tr("הקלידו שוב את הסיסמה", "Enter password again")}
-                  className={`${inputCls} ps-11`}
-                  required
-                  minLength={6}
-                  autoComplete="new-password"
-                />
-              </div>
-            </Field>
-
-            {passwordError && (
-              <p role="alert" className="text-sm font-medium text-destructive">
-                {passwordError}
-              </p>
-            )}
-
-            <div className="flex gap-3 pt-4">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setShowPasswordSetup(false)}
-                className="flex-1"
-              >
-                {tr("חזרה", "Back")}
-              </Button>
-              <Button type="submit" disabled={isLoading} className="flex-1">
-                {isLoading
-                  ? tr("יוצר חשבון...", "Creating account...")
-                  : tr("יצירת חשבון", "Create account")}
-              </Button>
-            </div>
-          </form>
+      <div className="container-app pt-8 lg:pt-14" dir={dir}>
+        <div className="mx-auto max-w-lg">
+          <FinishRegistration
+            language={lang}
+            email={formData.email ?? ""}
+            source={{ type: "form", draftId }}
+            hasFamily={
+              !!(formData.hasSpouse && formData.spouse) ||
+              !!(formData.hasEligibleChildren && formData.children?.length)
+            }
+            onEditEmail={() => {
+              setIsFinishing(false);
+              goToStep(isEditing ? "review" : "personal");
+            }}
+            onDone={(account) => {
+              signIn(account);
+              toast.success(
+                isEditing
+                  ? tr("הפרופיל נשמר", "Profile saved")
+                  : tr("ברוכים הבאים לרשת!", "Welcome to the network!"),
+              );
+              void navigate({ to: "/me" });
+            }}
+          />
         </div>
       </div>
     );
@@ -507,17 +362,23 @@ function RegisterPage() {
       dir={dir}
     >
       <div className="lg:sticky lg:top-32 lg:self-start">
-        <h1 className="page-title lg:text-4xl">{tr("יצירת הפרופיל שלך", "Create your profile")}</h1>
+        <h1 className="page-title lg:text-4xl">
+          {isEditing
+            ? tr("עדכון הפרופיל", "Update your profile")
+            : tr("יצירת הפרופיל שלך", "Create your profile")}
+        </h1>
         <p className="mt-3 text-muted-foreground">
           {tr(
             "ככל שתמלאו יותר, כך יהיה קל יותר למצוא אתכם. רק שדות עם * הם חובה.",
             "The more you fill in, the easier you are to find. Only fields marked * are required.",
           )}
         </p>
-        <Link to="/register" className="text-link gap-2 text-sm">
-          <MessageSquare className="size-4" aria-hidden />
-          {tr("להרשמה בשיחה במקום בטופס", "Register by chat instead")}
-        </Link>
+        {!isEditing && (
+          <Link to="/register" className="text-link gap-2 text-sm">
+            <MessageSquare className="size-4" aria-hidden />
+            {tr("להרשמה בשיחה במקום בטופס", "Register by chat instead")}
+          </Link>
+        )}
 
         {/* Finished steps can be reopened. A bar on phones, a named list on wide screens. */}
         <nav className="mt-4" aria-label={tr("שלבי ההרשמה", "Registration steps")}>
@@ -577,7 +438,17 @@ function RegisterPage() {
               updateFormData={updateFormData}
               tr={tr}
               lang={lang}
+              emailLocked={isEditing}
             />
+          )}
+          {/* A saved profile's photo is changed on the profile page */}
+          {currentStep === "personal" && !isEditing && (
+            <section className="border-t border-border pt-6">
+              <h3 className="mb-3 text-lg">
+                {tr("תמונת פרופיל, לא חובה", "Profile photo, optional")}
+              </h3>
+              <PhotoPicker language={lang} />
+            </section>
           )}
 
           {/* Step 2: Rotary Membership */}
@@ -639,19 +510,14 @@ function RegisterPage() {
 
           {/* Step 9: Review & Submit */}
           {currentStep === "review" && (
-            <ReviewStep
-              formData={formData}
-              updateFormData={updateFormData}
-              tr={tr}
-              lang={lang}
-              goToStep={goToStep}
-            />
+            <ReviewStep formData={formData} tr={tr} lang={lang} goToStep={goToStep} />
           )}
         </div>
 
-        {(fieldError?.field === "dataAccuracy" || fieldError?.field === "privacyNotice") && (
+        {saveProblem && (
           <p role="alert" className="mt-6 text-sm font-medium text-destructive">
-            {fieldError.message}
+            {tr("הפרטים לא נשמרו.", "Your details were not saved.")}{" "}
+            {authMessage(saveProblem, lang)}
           </p>
         )}
 
@@ -664,7 +530,7 @@ function RegisterPage() {
             {isLoading
               ? tr("שומר...", "Saving...")
               : currentStep === "review"
-                ? tr("המשך לבחירת סיסמה", "Continue to password")
+                ? tr("המשך לסיום", "Continue to finish")
                 : tr("המשך", "Continue")}
           </Button>
         </div>
@@ -687,7 +553,14 @@ interface StepProps {
   lang: "he" | "en";
 }
 
-function PersonalStep({ fieldError, formData, updateFormData, tr, lang }: StepProps) {
+function PersonalStep({
+  fieldError,
+  formData,
+  updateFormData,
+  tr,
+  lang,
+  emailLocked,
+}: StepProps & { emailLocked: boolean }) {
   const age = formData.dateOfBirth ? calculateAge(formData.dateOfBirth) : null;
 
   return (
@@ -735,6 +608,7 @@ function PersonalStep({ fieldError, formData, updateFormData, tr, lang }: StepPr
             className={inputCls}
             value={formData.email || ""}
             onChange={(e) => updateFormData({ email: e.target.value })}
+            readOnly={emailLocked}
             autoComplete="email"
             dir="ltr"
             placeholder="email@example.com"
@@ -1757,11 +1631,10 @@ function ChildrenStep({ formData, updateFormData, tr, lang }: StepProps) {
 
 function ReviewStep({
   formData,
-  updateFormData,
   tr,
   lang,
   goToStep,
-}: StepProps & { goToStep: (step: RegistrationStep) => void }) {
+}: Omit<StepProps, "updateFormData"> & { goToStep: (step: RegistrationStep) => void }) {
   const sections = [
     {
       step: "personal" as RegistrationStep,
@@ -1914,105 +1787,6 @@ function ReviewStep({
           </div>
         </div>
       ))}
-
-      {/* Consent checkboxes */}
-      <div className="mt-8 space-y-4 border-t border-border pt-6">
-        <h3 className="font-heading text-base font-bold">
-          {tr("אישורים והסכמות", "Consents & Agreements")}
-        </h3>
-
-        <div className="flex items-start gap-3">
-          <Checkbox
-            id="dataAccuracy"
-            checked={formData.consent?.dataAccuracy || false}
-            onCheckedChange={(checked) =>
-              updateFormData({
-                consent: {
-                  ...formData.consent,
-                  dataAccuracy: checked === true,
-                  timestamp: Date.now(),
-                },
-              })
-            }
-          />
-          <label htmlFor="dataAccuracy" className="text-sm cursor-pointer -my-1 py-1">
-            {tr(
-              "אני מאשר/ת שכל הפרטים שמסרתי נכונים ומדויקים",
-              "I confirm that all information I provided is true and accurate",
-            )}
-            <span className="text-destructive ms-1">*</span>
-          </label>
-        </div>
-
-        <div className="flex items-start gap-3">
-          <Checkbox
-            id="privacyNotice"
-            checked={formData.consent?.privacyNotice || false}
-            onCheckedChange={(checked) =>
-              updateFormData({
-                consent: {
-                  ...formData.consent,
-                  privacyNotice: checked === true,
-                  timestamp: Date.now(),
-                },
-              })
-            }
-          />
-          <label htmlFor="privacyNotice" className="text-sm cursor-pointer -my-1 py-1">
-            {tr(
-              "קראתי ואני מסכים/ה למדיניות הפרטיות ולתנאי השימוש",
-              "I have read and agree to the Privacy Policy and Terms of Use",
-            )}
-            <span className="text-destructive ms-1">*</span>
-          </label>
-        </div>
-
-        {(formData.hasSpouse || formData.hasEligibleChildren) && (
-          <div className="flex items-start gap-3">
-            <Checkbox
-              id="familyDataProcessing"
-              checked={formData.consent?.familyDataProcessing || false}
-              onCheckedChange={(checked) =>
-                updateFormData({
-                  consent: {
-                    ...formData.consent,
-                    familyDataProcessing: checked === true,
-                    timestamp: Date.now(),
-                  },
-                })
-              }
-            />
-            <label htmlFor="familyDataProcessing" className="text-sm cursor-pointer -my-1 py-1">
-              {tr(
-                "אני מאשר/ת שקיבלתי הסכמה מבני המשפחה שפרטיהם נמסרו",
-                "I confirm I have obtained consent from family members whose details were provided",
-              )}
-            </label>
-          </div>
-        )}
-
-        <div className="flex items-start gap-3">
-          <Checkbox
-            id="marketingCommunications"
-            checked={formData.consent?.marketingCommunications || false}
-            onCheckedChange={(checked) =>
-              updateFormData({
-                consent: {
-                  ...formData.consent,
-                  marketingCommunications: checked === true,
-                  timestamp: Date.now(),
-                },
-              })
-            }
-          />
-          <label htmlFor="marketingCommunications" className="text-sm cursor-pointer -my-1 py-1">
-            {tr(
-              "אני מסכים/ה לקבל עדכונים ותקשורת מרוטרי ישראל",
-              "I agree to receive updates and communications from Rotary Israel",
-            )}
-          </label>
-        </div>
-      </div>
     </>
   );
 }

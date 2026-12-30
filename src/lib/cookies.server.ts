@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { getCookie, getRequestProtocol, setCookie } from "@tanstack/react-start/server";
 
-const isSecure = () => !!process.env["VERCEL"] || getRequestProtocol({ xForwardedProto: true }) === "https";
+const isSecure = () =>
+  !!process.env["VERCEL"] || getRequestProtocol({ xForwardedProto: true }) === "https";
 /** The __Host- prefix makes browsers refuse the cookie unless it is Secure and host-only. */
 const cookieName = (name: string) => (isSecure() ? `__Host-${name}` : name);
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;

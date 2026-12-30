@@ -50,7 +50,7 @@ export function chatToRegistrationData(state: ConversationState): Partial<Regist
     military?.served ??
     (military?.framework ? military.framework !== "none" : undefined) ??
     p.militaryService;
-  const data: Partial<RegistrationData> = {
+  const data = {
     firstName: p.firstName,
     lastName: p.lastName,
     email: p.email,

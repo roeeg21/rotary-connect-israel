@@ -2,13 +2,19 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { CODE_LENGTH } from "./auth-shared";
-import { finishRegistration, recordVerifiedEmail } from "./accounts.server";
+import {
+  finishRegistration,
+  getFinishStatus,
+  recordVerifiedEmail,
+  startProfileEdit,
+} from "./accounts.server";
 import { sendCode, verifyCode } from "./otp.server";
 import { enforceIpLimit, enforceLimit, LIMITS } from "./rate-limit.server";
 import { draftIdSchema, privacyChoicesSchema, stepSchema } from "./registration-input";
 import { requireRegistrationOwner, rotateRegistrationOwner } from "./registration-owner.server";
 import * as drafts from "./registration-service.server";
 import { safely } from "./safely.server";
+import { requireSession } from "./session.server";
 
 const methodSchema = z.enum(["form", "chat"]);
 
@@ -56,6 +62,18 @@ export const updateDraft = createServerFn({ method: "POST" })
     ),
   );
 
+export const startEditingProfile = createServerFn({ method: "POST" }).handler(() =>
+  safely("edit-profile", async () =>
+    startProfileEdit(await limitedOwner(), await requireSession()),
+  ),
+);
+
+export const getRegistrationStatus = createServerFn({ method: "POST" })
+  .validator(z.object({ email: z.string().max(254) }))
+  .handler(({ data }) =>
+    safely("registration-status", async () => getFinishStatus(await limitedOwner(), data.email)),
+  );
+
 export const sendRegistrationCode = createServerFn({ method: "POST" })
   .validator(z.object({ email: z.string().max(254) }))
   .handler(({ data }) =>
@@ -93,6 +111,7 @@ export const completeRegistration = createServerFn({ method: "POST" })
         dataAccuracy: z.boolean(),
         privacyNotice: z.boolean(),
         familyDataProcessing: z.boolean(),
+        marketingCommunications: z.boolean().optional(),
       }),
     }),
   )

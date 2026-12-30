@@ -321,14 +321,14 @@ describe("isStepComplete", () => {
         firstName: "דוד",
         lastName: "כהן",
         email: "david@example.com",
-      })
+      }),
     ).toBe(true);
 
     expect(
       isStepComplete("personal", {
         firstName: "דוד",
         email: "david@example.com",
-      })
+      }),
     ).toBe(false);
   });
 
@@ -340,7 +340,7 @@ describe("isStepComplete", () => {
         email: "david@example.com",
         clubId: "club-tel-aviv",
         joinYear: "2015",
-      })
+      }),
     ).toBe(true);
 
     expect(
@@ -349,7 +349,7 @@ describe("isStepComplete", () => {
         lastName: "כהן",
         email: "david@example.com",
         clubId: "club-tel-aviv",
-      })
+      }),
     ).toBe(false);
   });
 

@@ -1,6 +1,12 @@
 /** Server-side checks for everything a registration page can send. */
 import { z } from "zod";
-import { registrationDataSchema, REGISTRATION_STEPS, type RegistrationData } from "./registration-schema";
+import { dropEmpty } from "./registration-mapping";
+import {
+  MIN_CHILD_AGE,
+  registrationDataSchema,
+  REGISTRATION_STEPS,
+  type RegistrationData,
+} from "./registration-schema";
 
 const MAX_TEXT = 2_000;
 const MAX_ITEMS = 50;
@@ -26,19 +32,28 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 // Set by the server or by their own dedicated steps, never copied from a draft.
 const SERVER_FIELDS = new Set(["isDraft", "lastUpdated", "currentStep", "completedSteps"]);
 
-/** Keeps the known, valid fields of an unfinished registration and quietly leaves out the rest. */
-export function sanitizeDraftData(input: unknown): Partial<RegistrationData> {
-  if (!isRecord(input) || JSON.stringify(input).length > MAX_BYTES) return {};
+/** Keeps the known, valid fields of an unfinished registration and names the ones it left out. */
+export function checkDraftData(input: unknown): {
+  data: Partial<RegistrationData>;
+  rejected: string[];
+} {
+  if (!isRecord(input)) return { data: {}, rejected: [] };
+  if (JSON.stringify(input).length > MAX_BYTES) return { data: {}, rejected: ["registration"] };
   const relaxed = { ...registrationDataSchema.shape } as Record<string, z.ZodType>;
   for (const field of ["firstName", "lastName", "email"]) relaxed[field] = z.string().trim();
   const data: Record<string, unknown> = {};
+  const rejected: string[] = [];
   for (const [key, schema] of Object.entries(relaxed)) {
-    if (SERVER_FIELDS.has(key) || input[key] === undefined || !withinLimits(input[key])) continue;
-    const parsed = schema.safeParse(input[key]);
-    if (parsed.success && parsed.data !== undefined) data[key] = parsed.data;
+    const value = SERVER_FIELDS.has(key) ? undefined : dropEmpty(input[key]);
+    if (value === undefined) continue;
+    const parsed = withinLimits(value) ? schema.safeParse(value) : undefined;
+    if (parsed?.success) data[key] = parsed.data;
+    else rejected.push(key);
   }
-  return data as Partial<RegistrationData>;
+  return { data: data as Partial<RegistrationData>, rejected };
 }
+
+export const sanitizeDraftData = (input: unknown) => checkDraftData(input).data;
 
 export type RegistrationProblem = { field: string; code: "missing" | "invalid" };
 
@@ -46,7 +61,8 @@ export type RegistrationProblem = { field: string; code: "missing" | "invalid" }
 export function validateRegistration(
   input: unknown,
   now = new Date(),
-): { data: RegistrationData; problems: [] } | { data?: undefined; problems: RegistrationProblem[] } {
+):
+  { data: RegistrationData; problems: [] } | { data?: undefined; problems: RegistrationProblem[] } {
   if (!isRecord(input) || !withinLimits(input) || JSON.stringify(input).length > MAX_BYTES) {
     return { problems: [{ field: "registration", code: "invalid" }] };
   }
@@ -59,7 +75,8 @@ export function validateRegistration(
       problems.push({ field, code: missing ? "missing" : "invalid" });
     }
   }
-  const text = (key: string) => (typeof input[key] === "string" ? (input[key] as string).trim() : "");
+  const text = (key: string) =>
+    typeof input[key] === "string" ? (input[key] as string).trim() : "";
   if (!text("clubId") && !text("customClub")) problems.push({ field: "club", code: "missing" });
   const year = text("joinYear") || text("rotaryJoinDate").slice(0, 4);
   if (!year) problems.push({ field: "joinYear", code: "missing" });
@@ -70,7 +87,21 @@ export function validateRegistration(
     const unique = new Map(problems.map((problem) => [problem.field, problem]));
     return { problems: [...unique.values()] };
   }
-  return { data: parsed.data, problems: [] };
+  return { data: withoutHiddenFamily(parsed.data, now), problems: [] };
+}
+
+/** Drops family details the person said they do not have, and children who are too young. */
+function withoutHiddenFamily(data: RegistrationData, now: Date): RegistrationData {
+  const { spouse, children, ...rest } = data;
+  const adults = children?.filter((child) => {
+    const age = child.birthYear ? now.getFullYear() - Number(child.birthYear) : child.age;
+    return age !== undefined && age >= MIN_CHILD_AGE;
+  });
+  return {
+    ...rest,
+    ...(data.hasSpouse && spouse && { spouse }),
+    ...(data.hasEligibleChildren && adults?.length && { children: adults }),
+  };
 }
 
 export const draftIdSchema = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);

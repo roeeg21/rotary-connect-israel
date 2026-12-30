@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { LogOut } from "lucide-react";
 
+import { AccountSettings } from "@/components/account/AccountSettings";
 import { PersonAvatar } from "@/components/PersonAvatar";
 import { clubs } from "@/data/clubs";
 import { useAppState } from "@/lib/app-state";
@@ -89,7 +90,7 @@ function MePage() {
         </dl>
 
         <div className="mt-6 flex flex-wrap gap-2">
-          <Link to="/register-form" className="btn btn-secondary">
+          <Link to="/register-form" search={{ edit: true }} className="btn btn-secondary">
             {t("editProfile")}
           </Link>
           <button type="button" onClick={signOut} className="btn btn-secondary text-destructive">
@@ -97,6 +98,7 @@ function MePage() {
             {t("signOut")}
           </button>
         </div>
+        <AccountSettings account={account} />
       </div>
     </div>
   );

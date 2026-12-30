@@ -144,6 +144,10 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const location = useLocation();
 
+  useEffect(() => {
+    if (import.meta.env.PROD) void navigator.serviceWorker?.register("/sw.js").catch(() => {});
+  }, []);
+
   // Only the chat fills the screen; the form at /register-form keeps the header and menu
   const isFullscreen = location.pathname.replace(/\/$/, "") === "/register";
 

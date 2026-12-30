@@ -53,11 +53,7 @@ export const educationLevelOptions = [
   "other",
 ] as const;
 
-export const educationStatusOptions = [
-  "completed",
-  "in_progress",
-  "incomplete",
-] as const;
+export const educationStatusOptions = ["completed", "in_progress", "incomplete"] as const;
 
 export const educationRecordSchema = z.object({
   id: z.string().optional(),
@@ -102,12 +98,7 @@ export type EmploymentRecord = z.infer<typeof employmentRecordSchema>;
 // ROTARY POSITION SCHEMAS
 // ============================================================================
 
-export const rotaryPositionLevelOptions = [
-  "club",
-  "district",
-  "international",
-  "other",
-] as const;
+export const rotaryPositionLevelOptions = ["club", "district", "international", "other"] as const;
 
 export const rotaryPositionSchema = z.object({
   id: z.string().optional(),
@@ -150,12 +141,7 @@ export type MilitaryService = z.infer<typeof militaryServiceSchema>;
 // CONTACT & SOCIAL SCHEMAS
 // ============================================================================
 
-export const preferredContactOptions = [
-  "email",
-  "phone",
-  "whatsapp",
-  "telegram",
-] as const;
+export const preferredContactOptions = ["email", "phone", "whatsapp", "telegram"] as const;
 
 export const contactInfoSchema = z.object({
   phone: z.string().trim().optional(),
@@ -266,12 +252,7 @@ export type Child = z.infer<typeof childSchema>;
 // PRIVACY & CONSENT SCHEMAS
 // ============================================================================
 
-export const visibilityOptions = [
-  "public",
-  "rotary_members",
-  "club_members",
-  "private",
-] as const;
+export const visibilityOptions = ["public", "rotary_members", "club_members", "private"] as const;
 
 export const privacySettingsSchema = z.object({
   profileVisibility: z.enum(visibilityOptions).optional(),
@@ -421,7 +402,12 @@ export const STEP_CONFIGS: StepConfig[] = [
       en: "Workplace, role and industry",
     },
     requiredFields: [],
-    optionalFields: ["employmentStatus", "currentEmployment", "employmentHistory", "retirementYear"],
+    optionalFields: [
+      "employmentStatus",
+      "currentEmployment",
+      "employmentHistory",
+      "retirementYear",
+    ],
   },
   {
     id: "education",
@@ -546,7 +532,7 @@ export function validateYear(year: string): boolean {
  */
 export function getMissingFields(
   step: RegistrationStep,
-  data: Partial<RegistrationData>
+  data: Partial<RegistrationData>,
 ): string[] {
   const config = STEP_CONFIGS.find((s) => s.id === step);
   if (!config) return [];
@@ -566,10 +552,7 @@ export function getMissingFields(
 /**
  * Check if a step is complete
  */
-export function isStepComplete(
-  step: RegistrationStep,
-  data: Partial<RegistrationData>
-): boolean {
+export function isStepComplete(step: RegistrationStep, data: Partial<RegistrationData>): boolean {
   const config = STEP_CONFIGS.find((s) => s.id === step);
   if (!config) return false;
 
@@ -590,9 +573,7 @@ export function getCompletionProgress(data: Partial<RegistrationData>): number {
     return config.condition ? config.condition(data) : true;
   });
 
-  const completedCount = applicableSteps.filter((config) =>
-    isStepComplete(config.id, data)
-  ).length;
+  const completedCount = applicableSteps.filter((config) => isStepComplete(config.id, data)).length;
 
   return Math.round((completedCount / applicableSteps.length) * 100);
 }

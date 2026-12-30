@@ -25,7 +25,9 @@ self.addEventListener("activate", (event) => {
 });
 
 const isPublicFile = (path) =>
-  path.startsWith("/assets/") || path.startsWith("/icons/") || OFFLINE_FILES.slice(1).includes(path);
+  path.startsWith("/assets/") ||
+  path.startsWith("/icons/") ||
+  OFFLINE_FILES.slice(1).includes(path);
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;

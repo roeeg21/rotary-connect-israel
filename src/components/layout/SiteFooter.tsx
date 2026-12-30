@@ -4,7 +4,7 @@ import { navItems } from "@/components/layout/AppHeader";
 import { useI18n } from "@/lib/i18n";
 
 export function SiteFooter() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   return (
     <footer className="bg-navy text-white mt-24">
       <div className="container-app py-12 lg:py-16">
@@ -30,6 +30,12 @@ export function SiteFooter() {
             <p className="font-semibold">{t("footerGovernor")}</p>
             <p>{t("footerDistrict")}</p>
           </div>
+          <Link
+            to="/privacy"
+            className="focus-visible:outline-primary-foreground inline-flex min-h-11 items-center underline underline-offset-4"
+          >
+            {lang === "he" ? "הודעת פרטיות" : "Privacy notice"}
+          </Link>
           <p>© {new Date().getFullYear()} Rotary Connect Israel</p>
         </div>
       </div>

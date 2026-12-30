@@ -4,18 +4,13 @@ import { normalizeEmail } from "./auth-shared";
 import { getConversationSession } from "./chat.server";
 import { logError, PublicError } from "./http.server";
 import { getCollection, isDuplicateKeyError, withTransaction } from "./mongo.server";
-import {
-  checkAgainstDecoy,
-  checkPassword,
-  hashPassword,
-  passwordProblem,
-} from "./password.server";
+import { checkAgainstDecoy, checkPassword, hashPassword, passwordProblem } from "./password.server";
 import { attachOwnerPhoto, deleteUserPhotos } from "./photos.server";
 import { getInterviewQuestions } from "./registration-interview";
 import { validateRegistration, type PrivacyChoices } from "./registration-input";
 import { chatToRegistrationData, dropEmpty } from "./registration-mapping";
 import { registrationDataSchema, type RegistrationData } from "./registration-schema";
-import { getDraft } from "./registration-service.server";
+import { createDraft, getDraftDocument, type OwnedDraft } from "./registration-service.server";
 import { enqueueSearchSync, runDueSearchJobs } from "./search-index.server";
 import { endAllSessions, getSession, startSession, type Session } from "./session.server";
 
@@ -91,21 +86,26 @@ export type FinishRequest = {
   source: { type: "form"; draftId: string } | { type: "chat"; sessionId: string };
   password?: string | undefined;
   privacy: PrivacyChoices;
-  consent: { dataAccuracy: boolean; privacyNotice: boolean; familyDataProcessing: boolean };
+  consent: {
+    dataAccuracy: boolean;
+    privacyNotice: boolean;
+    familyDataProcessing: boolean;
+    marketingCommunications?: boolean | undefined;
+  };
 };
 
 async function loadRegistration(ownerHash: string, source: FinishRequest["source"]) {
   if (source.type === "form") {
-    const draft = await getDraft(ownerHash, source.draftId);
+    const draft = await getDraftDocument(ownerHash, source.draftId);
     if (!draft) throw new PublicError("not_found", "Registration not found.", 404);
-    return dropEmpty(draft.data);
+    return { input: dropEmpty(draft.data), accountId: draft.accountId };
   }
   const chat = await getConversationSession(source.sessionId);
   if (!chat) throw new PublicError("not_found", "Registration not found.", 404);
   if (getInterviewQuestions(chat.state, true).some((question) => question.required)) {
     throw new PublicError("incomplete", "Some required details are missing.");
   }
-  return chatToRegistrationData(chat.state);
+  return { input: chatToRegistrationData(chat.state) as unknown, accountId: undefined };
 }
 
 export async function finishRegistration(
@@ -126,7 +126,8 @@ export async function finishRegistration(
     }
   }
 
-  const { data, problems } = validateRegistration(await loadRegistration(ownerHash, request.source));
+  const { input, accountId } = await loadRegistration(ownerHash, request.source);
+  const { data, problems } = validateRegistration(input);
   if (!data) {
     const fields = problems.map((problem) => problem.field).join(", ");
     throw new PublicError("incomplete", `Please check these details: ${fields}`);
@@ -145,6 +146,10 @@ export async function finishRegistration(
   const session = await getSession();
   const signedInUser = session && (await collection.findOne({ _id: session.userId }));
   const isOwnAccount = signedInUser?.emailLower === emailLower;
+  if (accountId && !(isOwnAccount && accountId.equals(signedInUser._id))) {
+    // Editing changes only the account it was started from, and never its email address.
+    throw new PublicError("signed_out", "Please sign in again to save your changes.", 401);
+  }
   if (!isOwnAccount && !(await hasVerifiedEmail(ownerHash, emailLower))) {
     throw new PublicError("email_unverified", "Please confirm your email address first.", 403);
   }
@@ -152,7 +157,15 @@ export async function finishRegistration(
   const existing = await collection.findOne({ emailLower });
   // The email is proven, but replacing a finished profile needs a normal sign-in first.
   if (existing?.onboarded && !isOwnAccount) {
-    throw new PublicError("account_exists", "This email already has an account. Please sign in.", 409);
+    throw new PublicError(
+      "account_exists",
+      "This email already has an account. Please sign in.",
+      409,
+    );
+  }
+  if (isOwnAccount && existing?.passwordHash && request.password) {
+    // Changing a password has its own path that asks for the current one.
+    throw new PublicError("password_exists", "Change your password from your profile page.");
   }
   if (request.password) {
     const problem = passwordProblem(request.password);
@@ -204,17 +217,42 @@ export async function finishRegistration(
     });
   } catch (error) {
     if (isDuplicateKeyError(error)) {
-      throw new PublicError("account_exists", "This email already has an account. Please sign in.", 409);
+      throw new PublicError(
+        "account_exists",
+        "This email already has an account. Please sign in.",
+        409,
+      );
     }
     throw error;
   }
   await clearRegistration(ownerHash);
-  if (passwordHash) await endAllSessions(userId);
-  await startSession(userId, "registration");
+  if (!isOwnAccount) {
+    if (passwordHash) await endAllSessions(userId);
+    await startSession(userId, "registration");
+  }
   await runDueSearchJobs(5);
   const user = await collection.findOne({ _id: userId });
   if (!user) throw new Error("Account missing after registration");
   return toAccountView(user);
+}
+
+/** What the last registration screen still has to ask for. */
+export async function getFinishStatus(ownerHash: string, email: string) {
+  const emailLower = normalizeEmail(email);
+  if (!emailLower) throw new PublicError("invalid_email", "Please enter a valid email address.");
+  const signedIn = await getSignedInUser();
+  const own = signedIn?.emailLower === emailLower ? signedIn : null;
+  if (own) {
+    const { privacy, hasPassword } = toAccountView(own);
+    return { emailVerified: true, needsPassword: !hasPassword, privacy };
+  }
+  return { emailVerified: await hasVerifiedEmail(ownerHash, emailLower), needsPassword: true };
+}
+
+/** Opens the signed-in person's saved profile in the form. */
+export async function startProfileEdit(ownerHash: string, session: Session): Promise<OwnedDraft> {
+  const user = await requireUser(session);
+  return createDraft(ownerHash, "form", user, user._id);
 }
 
 /** Personal details must not linger in drafts once the account exists. */
@@ -271,7 +309,8 @@ export async function getSignedInUser(): Promise<UserDocument | null> {
 const RECENT_MS = 15 * 60 * 1000;
 /** Sensitive changes need the password, or a sign-in by emailed code within the last 15 minutes. */
 async function confirmIdentity(session: Session, user: UserDocument, password?: string) {
-  if (password && user.passwordHash && (await checkPassword(password, user.passwordHash)).valid) return;
+  if (password && user.passwordHash && (await checkPassword(password, user.passwordHash)).valid)
+    return;
   if (session.method === "code" && Date.now() - session.createdAt.getTime() < RECENT_MS) return;
   throw new PublicError("wrong_password", "Please enter your current password.", 403);
 }
@@ -299,7 +338,10 @@ export async function changePassword(
   await startSession(user._id, "password");
 }
 
-export async function updatePrivacy(session: Session, privacy: PrivacyChoices): Promise<AccountView> {
+export async function updatePrivacy(
+  session: Session,
+  privacy: PrivacyChoices,
+): Promise<AccountView> {
   const user = await requireUser(session);
   const collection = await users();
   await withTransaction(async (transaction?: ClientSession) => {

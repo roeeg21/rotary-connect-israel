@@ -45,7 +45,10 @@ export function logError(context: string, error: unknown): void {
 }
 
 /** Reads a body while enforcing the limit on real bytes, not on the claimed Content-Length. */
-export async function readBody(request: Request, maxBytes: number): Promise<Uint8Array<ArrayBuffer>> {
+export async function readBody(
+  request: Request,
+  maxBytes: number,
+): Promise<Uint8Array<ArrayBuffer>> {
   const tooLarge = () => new PublicError("too_large", "The request is too large.", 413);
   if (Number(request.headers.get("content-length") ?? 0) > maxBytes) throw tooLarge();
   const reader = request.body?.getReader();

@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MeRouteImport } from './routes/me'
 import { Route as NetworkRouteImport } from './routes/network'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as RegisterFormRouteImport } from './routes/register-form'
 import { Route as SavedRouteImport } from './routes/saved'
@@ -47,6 +48,11 @@ const MeRoute = MeRouteImport.update({
 const NetworkRoute = NetworkRouteImport.update({
   id: '/network',
   path: '/network',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RegisterRoute = RegisterRouteImport.update({
@@ -130,6 +136,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/me': typeof MeRoute
   '/network': typeof NetworkRoute
+  '/privacy': typeof PrivacyRoute
   '/register': typeof RegisterRoute
   '/register-form': typeof RegisterFormRoute
   '/saved': typeof SavedRoute
@@ -151,6 +158,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/me': typeof MeRoute
   '/network': typeof NetworkRoute
+  '/privacy': typeof PrivacyRoute
   '/register': typeof RegisterRoute
   '/register-form': typeof RegisterFormRoute
   '/saved': typeof SavedRoute
@@ -173,6 +181,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/me': typeof MeRoute
   '/network': typeof NetworkRoute
+  '/privacy': typeof PrivacyRoute
   '/register': typeof RegisterRoute
   '/register-form': typeof RegisterFormRoute
   '/saved': typeof SavedRoute
@@ -196,6 +205,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/me'
     | '/network'
+    | '/privacy'
     | '/register'
     | '/register-form'
     | '/saved'
@@ -217,6 +227,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/me'
     | '/network'
+    | '/privacy'
     | '/register'
     | '/register-form'
     | '/saved'
@@ -238,6 +249,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/me'
     | '/network'
+    | '/privacy'
     | '/register'
     | '/register-form'
     | '/saved'
@@ -260,6 +272,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   MeRoute: typeof MeRoute
   NetworkRoute: typeof NetworkRoute
+  PrivacyRoute: typeof PrivacyRoute
   RegisterRoute: typeof RegisterRoute
   RegisterFormRoute: typeof RegisterFormRoute
   SavedRoute: typeof SavedRoute
@@ -304,6 +317,13 @@ declare module '@tanstack/react-router' {
       path: '/network'
       fullPath: '/network'
       preLoaderRoute: typeof NetworkRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/register': {
@@ -431,6 +451,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   MeRoute: MeRoute,
   NetworkRoute: NetworkRoute,
+  PrivacyRoute: PrivacyRoute,
   RegisterRoute: RegisterRoute,
   RegisterFormRoute: RegisterFormRoute,
   SavedRoute: SavedRoute,

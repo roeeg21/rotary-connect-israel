@@ -52,7 +52,8 @@ export async function assertAiBudget(): Promise<void> {
 export async function recordAiUsage(usage: AiUsage): Promise<void> {
   const day = today();
   const tokens = usage.inputTokens + usage.outputTokens;
-  spent = spent?.day === day ? { ...spent, tokens: spent.tokens + tokens } : { day, tokens, readAt: 0 };
+  spent =
+    spent?.day === day ? { ...spent, tokens: spent.tokens + tokens } : { day, tokens, readAt: 0 };
   if (!isDatabaseConfigured()) return;
   try {
     const collection = await getCollection<AiUsageDocument>("aiUsage");
