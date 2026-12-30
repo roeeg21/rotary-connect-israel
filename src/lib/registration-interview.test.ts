@@ -251,8 +251,8 @@ describe("applyInterviewUpdates", () => {
     const result = applyInterviewUpdates(state, updates, today);
 
     // Should not affect prototype
-    expect((result as Record<string, unknown>).isAdmin).toBeUndefined();
-    expect((state as Record<string, unknown>).isAdmin).toBeUndefined();
+    expect((result as unknown as Record<string, unknown>)["isAdmin"]).toBeUndefined();
+    expect((state as unknown as Record<string, unknown>)["isAdmin"]).toBeUndefined();
   });
 
   it("should calculate age from dateOfBirth", () => {
@@ -314,7 +314,7 @@ describe("eligibleChildren", () => {
     const result = eligibleChildren(state, today);
 
     expect(result).toHaveLength(1);
-    expect(result[0].name).toBe("Child 1");
+    expect(result[0]?.name).toBe("Child 1");
   });
 });
 

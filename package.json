@@ -12,7 +12,11 @@
     "format": "prettier --write .",
     "test": "vitest",
     "test:run": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "typecheck": "tsc --noEmit",
+    "db:migrate": "node --experimental-strip-types scripts/db-migrate.ts",
+    "docker:secrets": "node scripts/db-local-secrets.mjs",
+    "docker:up": "docker compose --env-file .env.docker.local up --build --wait"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.134.0",

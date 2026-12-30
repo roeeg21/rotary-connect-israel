@@ -22,6 +22,7 @@ it("restores persisted facts and full history when a reconnect sends an older sn
     createMessage("user", "Call in the evening"),
   ];
   vi.mocked(getConversationSession).mockResolvedValue({
+    ownerHash: "owner",
     sessionId: "session",
     state: saved,
     messages: previous,

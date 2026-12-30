@@ -53,6 +53,8 @@ export async function getMongoClient(): Promise<MongoClient> {
       serverSelectionTimeoutMS: 8_000,
       ignoreUndefined: true,
     });
+    // Open database connections would otherwise keep a stopping container alive until it is killed.
+    process.once("SIGTERM", () => void client.close());
     current.uri = uri;
     current.indexes = new Map();
     const connecting = client.connect();
@@ -88,7 +90,11 @@ export const INDEXES: Partial<Record<CollectionName, IndexSpec[]>> = {
   codes: [ttl("codes_ttl")],
   verifiedEmails: [ttl("verified_emails_ttl")],
   rateLimits: [ttl("rate_limits_ttl")],
-  drafts: [{ key: { ownerHash: 1, updatedAt: -1 }, name: "drafts_owner_updatedAt" }],
+  drafts: [
+    { key: { ownerHash: 1, updatedAt: -1 }, name: "drafts_owner_updatedAt" },
+    // Older databases already have this index under this name.
+    ttl("expiresAt_1"),
+  ],
   chats: [
     { key: { ownerHash: 1, sessionId: 1 }, name: "chats_owner_session_unique", unique: true },
     ttl("chats_ttl"),

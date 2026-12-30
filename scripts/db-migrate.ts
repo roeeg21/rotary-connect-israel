@@ -167,13 +167,7 @@ const canonical = (value: unknown): string =>
   );
 
 function wantedIndexes(name: Name): Index[] {
-  const indexes = [...((INDEXES[name] ?? []) as Index[])];
-  // Drafts carry expiresAt but the app's list has no index to act on it. The name is the one the
-  // previous version of the app created, so this changes nothing where it already exists.
-  if (name === "drafts" && !indexes.some((index) => canonical(index.key) === '{"expiresAt":1}')) {
-    indexes.push({ key: { expiresAt: 1 }, name: "expiresAt_1", expireAfterSeconds: 0 });
-  }
-  return indexes;
+  return (INDEXES[name] ?? []) as Index[];
 }
 
 async function migrateCollection(db: Db, name: Name): Promise<void> {
@@ -227,7 +221,7 @@ async function migrateCollection(db: Db, name: Name): Promise<void> {
   if (
     canonical(options["validator"]) === canonical(validator) &&
     options["validationLevel"] === "moderate" &&
-    options["validationAction"] === "warn"
+    options["validationAction"] === "error"
   ) {
     say("ok", "validator");
     return;
@@ -238,13 +232,13 @@ async function migrateCollection(db: Db, name: Name): Promise<void> {
           collMod: collectionName,
           validator,
           validationLevel: "moderate",
-          validationAction: "warn",
+          validationAction: "error", // "warn" would copy whole documents into the server log
         })
         .then(() => undefined, reason)
     : undefined;
   if (failure) problem(`validator was not set: ${failure}`);
   else {
-    say(done, `${options["validator"] ? "replace" : "add"} the validator (warns, never blocks)`);
+    say(done, `${options["validator"] ? "replace" : "add"} the validator (refuses malformed new documents)`);
   }
 }
 
