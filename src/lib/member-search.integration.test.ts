@@ -6,7 +6,13 @@ if (uri && !/^mongodb:\/\/(?:[^@/]*@)?(?:127\.0\.0\.1|localhost)(?::\d+)?(?:\/|$
   throw new Error("TEST_MONGODB_URI must point to this computer");
 }
 let jar = new Map<string, string>();
+let request = new Request("http://localhost/");
+function newBrowser() {
+  request = new Request("http://localhost/");
+  return new Map<string, string>();
+}
 vi.mock("@tanstack/react-start/server", () => ({
+  getRequest: () => request,
   getCookie: (name: string) => jar.get(name),
   setCookie: (name: string, value: string) => void jar.set(name, value),
   deleteCookie: (name: string) => void jar.delete(name),
@@ -43,7 +49,7 @@ describe.skipIf(!uri)("finding registered people", () => {
     search = await import("./search-api.server");
   });
   beforeEach(async () => {
-    jar = new Map();
+    jar = newBrowser();
     const db = await mongo.getDb();
     for (const { name } of await db.listCollections().toArray()) {
       await db.collection(name).deleteMany({});
@@ -56,7 +62,7 @@ describe.skipIf(!uri)("finding registered people", () => {
   });
 
   async function register(name: string, privacy = hidden) {
-    jar = new Map();
+    jar = newBrowser();
     const owner = owners.requireRegistrationOwner();
     const email = `${name.toLowerCase()}@example.com`;
     const draft = await drafts.createDraft(owner, "form", {
@@ -98,7 +104,7 @@ describe.skipIf(!uri)("finding registered people", () => {
     expect(await profile()).toContain("Zzdana");
     expect(seen + (await profile())).not.toMatch(secret);
 
-    jar = new Map();
+    jar = newBrowser();
     expect(await find("Glassblower")).not.toContain("Zzdana");
     expect((await search.handleMember(id)).status).toBe(404);
 

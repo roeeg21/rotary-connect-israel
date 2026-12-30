@@ -14,7 +14,13 @@ if (uri && !/^mongodb:\/\/(?:[^@/]*@)?(?:127\.0\.0\.1|localhost)(?::\d+)?(?:\/|$
 
 // Each "browser" is a cookie jar; the server functions under test read and write only cookies.
 let jar = new Map<string, string>();
+let request = new Request("http://localhost/");
+function newBrowser() {
+  request = new Request("http://localhost/");
+  return new Map<string, string>();
+}
 vi.mock("@tanstack/react-start/server", () => ({
+  getRequest: () => request,
   getCookie: (name: string) => jar.get(name),
   setCookie: (name: string, value: string) => void jar.set(name, value),
   deleteCookie: (name: string) => void jar.delete(name),
@@ -62,7 +68,7 @@ describe.skipIf(!uri)("accounts with a real database", () => {
     otp = await import("./otp.server");
   });
   beforeEach(async () => {
-    jar = new Map();
+    jar = newBrowser();
     const db = await mongo.getDb();
     for (const { name } of await db.listCollections().toArray()) {
       await db.collection(name).deleteMany({});
@@ -109,7 +115,7 @@ describe.skipIf(!uri)("accounts with a real database", () => {
   it("cannot take over an existing account or change its password", async () => {
     await register();
     const before = await (await users()).findOne({});
-    jar = new Map();
+    jar = newBrowser();
     expect(await failure(register({ ...person, firstName: "Attacker" }))).toBe("account_exists");
     expect(await (await users()).findOne({})).toEqual(before);
   });
@@ -130,7 +136,7 @@ describe.skipIf(!uri)("accounts with a real database", () => {
   it("changing the password signs out other devices", async () => {
     await register();
     const other = jar;
-    jar = new Map();
+    jar = newBrowser();
     await accounts.signInWithPassword(person.email, PASSWORD);
     await accounts.changePassword(await sessions.requireSession(), "Another-Pass-99", PASSWORD);
     expect(await sessions.getSession()).not.toBeNull();
@@ -140,7 +146,7 @@ describe.skipIf(!uri)("accounts with a real database", () => {
 
   it("keeps drafts private to the browser that wrote them", async () => {
     const { source } = await prepare();
-    jar = new Map();
+    jar = newBrowser();
     const stranger = owners.requireRegistrationOwner();
     expect(await drafts.getDraft(stranger, source.draftId)).toBeNull();
     expect(await drafts.getLatestDraft(stranger)).toBeNull();
@@ -250,6 +256,15 @@ describe.skipIf(!uri)("accounts with a real database", () => {
     await accounts.deleteAccount(session, PASSWORD);
     expect(await (await users()).countDocuments()).toBe(0);
     expect(await sessions.getSession()).toBeNull();
+  });
+
+  it("gives a first visit one owner, however often it is asked for", () => {
+    const sent = jar;
+    jar = newBrowser();
+    const first = owners.requireRegistrationOwner();
+    jar.clear(); // the browser has not sent the new cookie back yet
+    expect(owners.requireRegistrationOwner()).toBe(first);
+    jar = sent;
   });
 
   it("ignores a forged session cookie", async () => {
