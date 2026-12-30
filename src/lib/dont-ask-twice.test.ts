@@ -25,7 +25,7 @@ function isQuestionStillAsked(state: ConversationState, questionKey: string): bo
 function applyAndVerify(
   state: ConversationState,
   updates: InterviewUpdate[],
-  fieldsToCheck: string[]
+  fieldsToCheck: string[],
 ): ConversationState {
   const updated = applyInterviewUpdates(state, updates);
 
@@ -46,9 +46,7 @@ describe("Don't Ask Twice - Basic Profile Fields", () => {
   it("should NOT ask for firstName after it's provided", () => {
     expect(isQuestionStillAsked(state, "profile.firstName")).toBe(true);
 
-    const updated = applyInterviewUpdates(state, [
-      { path: "profile.firstName", value: "דוד" },
-    ]);
+    const updated = applyInterviewUpdates(state, [{ path: "profile.firstName", value: "דוד" }]);
 
     expect(updated.profile.firstName).toBe("דוד");
     expect(isQuestionStillAsked(updated, "profile.firstName")).toBe(false);
@@ -57,9 +55,7 @@ describe("Don't Ask Twice - Basic Profile Fields", () => {
   it("should NOT ask for lastName after it's provided", () => {
     expect(isQuestionStillAsked(state, "profile.lastName")).toBe(true);
 
-    const updated = applyInterviewUpdates(state, [
-      { path: "profile.lastName", value: "כהן" },
-    ]);
+    const updated = applyInterviewUpdates(state, [{ path: "profile.lastName", value: "כהן" }]);
 
     expect(updated.profile.lastName).toBe("כהן");
     expect(isQuestionStillAsked(updated, "profile.lastName")).toBe(false);
@@ -75,9 +71,7 @@ describe("Don't Ask Twice - Basic Profile Fields", () => {
   });
 
   it("should NOT ask for age after it's provided", () => {
-    const updated = applyInterviewUpdates(state, [
-      { path: "profile.age", value: "45" },
-    ]);
+    const updated = applyInterviewUpdates(state, [{ path: "profile.age", value: "45" }]);
 
     expect(updated.profile.age).toBe(45);
     expect(isQuestionStillAsked(updated, "profile.age")).toBe(false);
@@ -95,18 +89,14 @@ describe("Don't Ask Twice - Basic Profile Fields", () => {
   });
 
   it("should NOT ask for city after it's provided", () => {
-    const updated = applyInterviewUpdates(state, [
-      { path: "profile.city", value: "תל אביב" },
-    ]);
+    const updated = applyInterviewUpdates(state, [{ path: "profile.city", value: "תל אביב" }]);
 
     expect(updated.profile.city).toBe("תל אביב");
     expect(isQuestionStillAsked(updated, "profile.city")).toBe(false);
   });
 
   it("should NOT ask for phone after it's provided", () => {
-    const updated = applyInterviewUpdates(state, [
-      { path: "profile.phone", value: "054-1234567" },
-    ]);
+    const updated = applyInterviewUpdates(state, [{ path: "profile.phone", value: "054-1234567" }]);
 
     expect(updated.profile.phone).toBe("054-1234567");
     expect(isQuestionStillAsked(updated, "profile.phone")).toBe(false);
@@ -140,9 +130,7 @@ describe("Don't Ask Twice - Profession and Workplace", () => {
 
   it("should handle workplace aliases (company, employer)", () => {
     // Test that profile.company maps to profile.workplace
-    const updated1 = applyInterviewUpdates(state, [
-      { path: "profile.company", value: "גוגל" },
-    ]);
+    const updated1 = applyInterviewUpdates(state, [{ path: "profile.company", value: "גוגל" }]);
     expect(updated1.profile.workplace).toBe("גוגל");
 
     // Test that profile.employer maps to profile.workplace
@@ -161,27 +149,21 @@ describe("Don't Ask Twice - Rotary Information", () => {
   });
 
   it("should NOT ask for club after customClub is provided", () => {
-    const updated = applyInterviewUpdates(state, [
-      { path: "customClub", value: "רוטרי תל אביב" },
-    ]);
+    const updated = applyInterviewUpdates(state, [{ path: "customClub", value: "רוטרי תל אביב" }]);
 
     expect(updated.customClub).toBe("רוטרי תל אביב");
     expect(isQuestionStillAsked(updated, "customClub")).toBe(false);
   });
 
   it("should NOT ask for joinYear after it's provided", () => {
-    const updated = applyInterviewUpdates(state, [
-      { path: "joinYear", value: "2015" },
-    ]);
+    const updated = applyInterviewUpdates(state, [{ path: "joinYear", value: "2015" }]);
 
     expect(updated.joinYear).toBe("2015");
     expect(isQuestionStillAsked(updated, "joinYear")).toBe(false);
   });
 
   it("should extract joinYear from rotaryJoinDate", () => {
-    const updated = applyInterviewUpdates(state, [
-      { path: "rotaryJoinDate", value: "2015-06-15" },
-    ]);
+    const updated = applyInterviewUpdates(state, [{ path: "rotaryJoinDate", value: "2015-06-15" }]);
 
     expect(updated.rotaryJoinDate).toBe("2015-06-15");
     expect(updated.joinYear).toBe("2015");
@@ -204,8 +186,8 @@ describe("Don't Ask Twice - Education", () => {
     expect(updated.profile.hasHigherEducation).toBe(false);
     // Should not ask any education-related questions
     const questions = getInterviewQuestions(updated);
-    const educationQuestions = questions.filter((q) =>
-      q.key.includes("educationHistory") || q.key === "profile.hasHigherEducation"
+    const educationQuestions = questions.filter(
+      (q) => q.key.includes("educationHistory") || q.key === "profile.hasHigherEducation",
     );
     expect(educationQuestions.length).toBe(0);
   });
@@ -260,10 +242,11 @@ describe("Don't Ask Twice - Military Service", () => {
 
     // Should not ask for unit, role, rank etc.
     const questions = getInterviewQuestions(updated);
-    const militaryDetailQuestions = questions.filter((q) =>
-      q.key.includes("military.unit") ||
-      q.key.includes("military.role") ||
-      q.key.includes("military.dischargeRank")
+    const militaryDetailQuestions = questions.filter(
+      (q) =>
+        q.key.includes("military.unit") ||
+        q.key.includes("military.role") ||
+        q.key.includes("military.dischargeRank"),
     );
     expect(militaryDetailQuestions.length).toBe(0);
   });
@@ -300,9 +283,7 @@ describe("Don't Ask Twice - Spouse Information", () => {
   });
 
   it("should NOT ask spouse questions if hasSpouse is false", () => {
-    const updated = applyInterviewUpdates(state, [
-      { path: "hasSpouse", value: "false" },
-    ]);
+    const updated = applyInterviewUpdates(state, [{ path: "hasSpouse", value: "false" }]);
 
     expect(updated.hasSpouse).toBe(false);
     expect(updated.spouse).toBeUndefined();
@@ -316,9 +297,7 @@ describe("Don't Ask Twice - Spouse Information", () => {
   it("should NOT ask for spouse name again after it's provided", () => {
     state.hasSpouse = true;
 
-    const updated = applyInterviewUpdates(state, [
-      { path: "spouse.firstName", value: "שרה" },
-    ]);
+    const updated = applyInterviewUpdates(state, [{ path: "spouse.firstName", value: "שרה" }]);
 
     expect(updated.spouse?.firstName).toBe("שרה");
     expect(isQuestionStillAsked(updated, "spouse.firstName")).toBe(false);
@@ -344,9 +323,7 @@ describe("Don't Ask Twice - Children Information", () => {
   });
 
   it("should NOT ask children questions if hasChildren is false", () => {
-    const updated = applyInterviewUpdates(state, [
-      { path: "hasChildren", value: "false" },
-    ]);
+    const updated = applyInterviewUpdates(state, [{ path: "hasChildren", value: "false" }]);
 
     expect(updated.hasChildren).toBe(false);
     expect(updated.children).toEqual([]);
@@ -360,17 +337,15 @@ describe("Don't Ask Twice - Children Information", () => {
   it("should NOT ask children questions if hasEligibleChildren is false", () => {
     state.hasChildren = true;
 
-    const updated = applyInterviewUpdates(state, [
-      { path: "hasEligibleChildren", value: "false" },
-    ]);
+    const updated = applyInterviewUpdates(state, [{ path: "hasEligibleChildren", value: "false" }]);
 
     expect(updated.hasEligibleChildren).toBe(false);
     expect(updated.children).toEqual([]);
 
     // Should not ask children detail questions
     const questions = getInterviewQuestions(updated);
-    const childDetailQuestions = questions.filter((q) =>
-      q.key.startsWith("children.") && q.key.includes(".")
+    const childDetailQuestions = questions.filter(
+      (q) => q.key.startsWith("children.") && q.key.includes("."),
     );
     expect(childDetailQuestions.length).toBe(0);
   });
@@ -575,9 +550,7 @@ describe("Don't Ask Twice - Corrections and Updates", () => {
   });
 
   it("should preserve existing data when adding new fields", () => {
-    const updated = applyInterviewUpdates(state, [
-      { path: "profile.city", value: "תל אביב" },
-    ]);
+    const updated = applyInterviewUpdates(state, [{ path: "profile.city", value: "תל אביב" }]);
 
     // Original data should be preserved
     expect(updated.profile.firstName).toBe("דוד");

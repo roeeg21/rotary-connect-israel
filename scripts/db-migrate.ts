@@ -238,7 +238,10 @@ async function migrateCollection(db: Db, name: Name): Promise<void> {
     : undefined;
   if (failure) problem(`validator was not set: ${failure}`);
   else {
-    say(done, `${options["validator"] ? "replace" : "add"} the validator (refuses malformed new documents)`);
+    say(
+      done,
+      `${options["validator"] ? "replace" : "add"} the validator (refuses malformed new documents)`,
+    );
   }
 }
 

@@ -24,7 +24,7 @@ What is protected, how, and what is not.
 - Log what failed, never who or with what. Use `logError(context, error)`, which keeps only the kind of error.
 - Never log names, contact details, messages, codes, passwords, tokens, prompts, AI replies or connection addresses.
 - `APP_ENV=local` prints one-time codes. It is ignored on Vercel. Never set it on any other real site.
-- **Database validators are an exception.** When a write breaks a rule, MongoDB saves it but copies the _whole document_, including personal details and the password hash, into its own log. The rules cover only what the app always writes, so this should not happen. If "Document would fail validation" appears, fix the cause and treat that log as personal data.
+- **Database validators** refuse new documents that break a basic rule and leave older ones alone. They use the "error" action on purpose: "warn" would copy whole documents, personal details included, into the MongoDB log.
 
 ## Checks on every change
 

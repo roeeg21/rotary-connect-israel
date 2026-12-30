@@ -105,7 +105,9 @@ describe("canonicalizeInterviewPath", () => {
     expect(canonicalizeInterviewPath("profile.company")).toBe("profile.workplace");
     expect(canonicalizeInterviewPath("profile.employer")).toBe("profile.workplace");
     expect(canonicalizeInterviewPath("profile.role")).toBe("profile.jobTitle");
-    expect(canonicalizeInterviewPath("profile.militaryRank")).toBe("profile.military.dischargeRank");
+    expect(canonicalizeInterviewPath("profile.militaryRank")).toBe(
+      "profile.military.dischargeRank",
+    );
   });
 
   it("should pass through canonical paths unchanged", () => {
@@ -276,9 +278,7 @@ describe("applyInterviewUpdates", () => {
   });
 
   it("should normalize year fields", () => {
-    const updates: InterviewUpdate[] = [
-      { path: "joinYear", value: "in 2015" },
-    ];
+    const updates: InterviewUpdate[] = [{ path: "joinYear", value: "in 2015" }];
 
     const result = applyInterviewUpdates(state, updates, today);
 
@@ -430,9 +430,7 @@ describe("generateProfileSummary", () => {
 
   it("should include eligible children when present", () => {
     state.hasEligibleChildren = true;
-    state.children = [
-      { name: "יעל כהן", age: 30, profession: "מהנדסת תוכנה" },
-    ];
+    state.children = [{ name: "יעל כהן", age: 30, profession: "מהנדסת תוכנה" }];
 
     const summary = generateProfileSummary(state);
 

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { buildSystemPrompt, createLocalFallbackResponse } from "./ai-registration-interviewer.server";
+import {
+  buildSystemPrompt,
+  createLocalFallbackResponse,
+} from "./ai-registration-interviewer.server";
 import { createInitialState } from "./conversation";
 
 const after = (message: string) =>
