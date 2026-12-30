@@ -25,9 +25,12 @@ Do not rewrite git history to hide the old password: this breaks the Lovable pro
 ## Vercel
 
 1. Set at least `MONGODB_URI`, `MONGODB_DB_NAME`, `APP_SECRET`, `RESEND_API_KEY` and `RESEND_FROM_EMAIL`. Never set `APP_ENV=local`.
+   - The sender in `RESEND_FROM_EMAIL` must use a domain verified at resend.com/domains. An address ending in `resend.dev` only delivers to the owner of the Resend account, so nobody else could register or sign in.
 2. Back up the database, then run the migration (both below).
 3. Merge to `main`. Vercel builds and publishes it.
 4. Check the homepage, sign in with an emailed code, and open `/me`.
+
+Passwords saved by earlier versions no longer work, because anyone could set one for any address. Those people sign in with an emailed code and can then choose a new password.
 
 ## Docker
 
