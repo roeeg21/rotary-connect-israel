@@ -90,9 +90,9 @@ export function useConversation({ language, services, onConfirmed, onReply }: Op
   const inFlight = useRef(false);
   /** Raised by "start over", so a reply to the old chat is ignored. */
   const generation = useRef(0);
-  const latest = useRef({ services, onConfirmed, onReply, state, messages });
+  const latest = useRef({ language, services, onConfirmed, onReply, state, messages });
   useEffect(() => {
-    latest.current = { services, onConfirmed, onReply, state, messages };
+    latest.current = { language, services, onConfirmed, onReply, state, messages };
   });
 
   const remember = useCallback(
@@ -128,6 +128,8 @@ export function useConversation({ language, services, onConfirmed, onReply }: Op
     setRestoreFailed(false);
     const result = await attempt(() => latest.current.services.resume());
     setIsRestoring(false);
+    // The visitor's language can be applied while the saved chat is still loading.
+    const current = latest.current.language;
     if (started !== generation.current || inFlight.current) return;
     if (!result.ok) {
       if (stored?.sessionId) setRestoreFailed(true);
@@ -135,9 +137,9 @@ export function useConversation({ language, services, onConfirmed, onReply }: Op
     }
     const isSame = !stored?.sessionId || result.data?.state.sessionId === stored.sessionId;
     if (result.data && isSame) {
-      show({ ...result.data.state, language }, result.data.messages);
+      show({ ...result.data.state, language: current }, result.data.messages);
       remember(result.data.state, [], true);
-    } else setMessages([greeting(language)]);
+    } else setMessages([greeting(current)]);
   }, [language, remember, show]);
 
   const hasStarted = useRef(false);
