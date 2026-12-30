@@ -18,8 +18,35 @@ const norm = (s: string) =>
     .trim();
 
 const STOP = new Set([
-  "who","works","at","in","the","a","an","find","someone","some","one","is","for","me","need","i",
-  "מי","עובד","עובדת","ב","את","של","מחפש","מחפשת","מישהו","מישהי","יש","עם","צריך",
+  "who",
+  "works",
+  "at",
+  "in",
+  "the",
+  "a",
+  "an",
+  "find",
+  "someone",
+  "some",
+  "one",
+  "is",
+  "for",
+  "me",
+  "need",
+  "i",
+  "מי",
+  "עובד",
+  "עובדת",
+  "ב",
+  "את",
+  "של",
+  "מחפש",
+  "מחפשת",
+  "מישהו",
+  "מישהי",
+  "יש",
+  "עם",
+  "צריך",
 ]);
 
 function tokens(q: string) {
@@ -92,7 +119,7 @@ export function searchMembers(query: string, facets: Facets = {}): Hit[] {
 }
 
 export function facetValues() {
-  const uniq = <T,>(arr: T[]) => [...new Set(arr)];
+  const uniq = <T>(arr: T[]) => [...new Set(arr)];
   return {
     companies: uniq(members.map((m) => m.company)).sort(),
     professions: uniq(members.map((m) => m.profession.en)).sort(),

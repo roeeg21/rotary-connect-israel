@@ -6,17 +6,22 @@ import { toast } from "sonner";
 import { ContactDialog } from "@/components/ContactDialog";
 import { Shapes } from "@/components/brand/Shapes";
 import { PersonAvatar } from "@/components/PersonAvatar";
-import { getFamilyMembers, getRelationshipLabel } from "@/data/family-members";
+import { getFamilyMembers, getRelationshipLabel, type FamilyMember } from "@/data/family-members";
 import { memberById } from "@/data/members";
 import { useAppState } from "@/lib/app-state";
 import { useI18n } from "@/lib/i18n";
+import { getRegisteredProfile } from "@/lib/search.functions";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/profile/$id")({
-  loader: ({ params }) => {
+  loader: async ({ params }) => {
     const member = memberById(params.id);
-    if (!member) throw notFound();
-    return { member };
+    if (member) return { member, family: getFamilyMembers(member.id), isRegistered: false };
+    // Guests get the same answer for a registered person as for someone who does not exist
+    const answer = await getRegisteredProfile({ data: { id: params.id } });
+    if (!answer.ok) throw new Error("The profile could not be loaded");
+    if (!answer.data) throw notFound();
+    return { ...answer.data, isRegistered: true };
   },
   head: ({ loaderData }) => {
     if (!loaderData) {
@@ -25,6 +30,14 @@ export const Route = createFileRoute("/profile/$id")({
       };
     }
     const m = loaderData.member;
+    if (loaderData.isRegistered) {
+      return {
+        meta: [
+          { title: `${m.name.he} | Rotary Connect Israel` },
+          { name: "robots", content: "noindex" },
+        ],
+      };
+    }
     const title = `${m.name.en} — ${m.position.en}, ${m.company} | Rotary Connect Israel`;
     const description = `${m.name.en}, ${m.position.en} at ${m.company}. ${m.clubName.en}. Can help with ${m.helpWith.map((h) => h.en).join(", ")}.`;
     return {
@@ -40,7 +53,7 @@ export const Route = createFileRoute("/profile/$id")({
 });
 
 function ProfilePage() {
-  const { member } = Route.useLoaderData();
+  const { member, family } = Route.useLoaderData();
   const { t, lang, dir } = useI18n();
   const { isSaved, toggleSaved, addRecentlyViewed, recentSearches } = useAppState();
   const saved = isSaved(member.id);
@@ -69,14 +82,16 @@ function ProfilePage() {
       {t("backToSearch")}
     </>
   );
-  const facts: [string, string][] = [
+  const allFacts: [string, string][] = [
     [t("profession"), member.profession[lang]],
     [t("specialty"), member.specialty[lang]],
     [t("industry"), member.industry[lang]],
     [t("languages"), member.languages.map((l) => l[lang]).join(", ")],
-    [t("memberSince"), String(member.memberSince)],
-    ...(member.rotaryRole ? [[t("rotary"), member.rotaryRole[lang]] as [string, string]] : []),
+    [t("memberSince"), member.memberSince ? String(member.memberSince) : ""],
+    [t("rotary"), member.rotaryRole?.[lang] ?? ""],
   ];
+  // Registered people may leave details out
+  const facts = allFacts.filter(([, value]) => value);
 
   return (
     <div className="container-app pt-3 lg:pt-6">
@@ -99,10 +114,12 @@ function ProfilePage() {
             <span className="sr-only">{t("verified")}: </span>
             {member.clubName[lang]}
           </span>
-          <span className="inline-flex items-center gap-2">
-            <MapPin className="size-4" strokeWidth={2} aria-hidden />
-            {member.city[lang]}
-          </span>
+          {member.city[lang] && (
+            <span className="inline-flex items-center gap-2">
+              <MapPin className="size-4" strokeWidth={2} aria-hidden />
+              {member.city[lang]}
+            </span>
+          )}
         </div>
         <div className="relative grid gap-6 p-6 sm:p-10 lg:grid-cols-[1fr_auto] lg:items-end lg:gap-10">
           <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:gap-8">
@@ -192,10 +209,12 @@ function ProfilePage() {
               </ul>
             </section>
           )}
-          <section>
-            <h2 className="text-2xl">{t("about")}</h2>
-            <p className="mt-3 max-w-prose text-lg leading-relaxed">{member.about[lang]}</p>
-          </section>
+          {member.about[lang] && (
+            <section>
+              <h2 className="text-2xl">{t("about")}</h2>
+              <p className="mt-3 max-w-prose text-lg leading-relaxed">{member.about[lang]}</p>
+            </section>
+          )}
           {member.expertise.length > 0 && (
             <section>
               <h2 className="text-2xl">{t("expertise")}</h2>
@@ -210,7 +229,7 @@ function ProfilePage() {
               </ul>
             </section>
           )}
-          {member.accountType === "member" && <FamilySection memberId={member.id} />}
+          {member.accountType === "member" && <FamilySection people={family} />}
         </div>
 
         <dl className="divide-border border-foreground h-fit divide-y border-t-2">
@@ -231,13 +250,11 @@ function ProfilePage() {
 const onBlueIcon =
   "btn min-h-14 w-14 shrink-0 border border-white/40 px-0 hover:bg-white/15 focus-visible:outline-primary-foreground";
 
-function FamilySection({ memberId }: { memberId: string }) {
+function FamilySection({ people }: { people: FamilyMember[] }) {
   const { t, lang } = useI18n();
   const order = ["spouse", "child"];
   const rank = (r: string) => (order.includes(r) ? order.indexOf(r) : order.length);
-  const family = [...getFamilyMembers(memberId)].sort(
-    (a, b) => rank(a.relationship) - rank(b.relationship),
-  );
+  const family = [...people].sort((a, b) => rank(a.relationship) - rank(b.relationship));
   if (family.length === 0) return null;
 
   return (

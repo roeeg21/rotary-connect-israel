@@ -1,39 +1,53 @@
 import Fuse from "fuse.js";
 import { members, type Member, type Bi } from "@/data/members";
-import {
-  familyMembers,
-  type FamilyMember,
-  getRelationshipLabel,
-} from "@/data/family-members";
+import { familyMembers, type FamilyMember } from "@/data/family-members";
 
 // Types for search results
 export type SearchResultType = "member" | "family";
+
+/** A person who registered: a Member with the extra details only registration collects. */
+export type RegisteredMember = Member & {
+  interests?: Bi[];
+  education?: { field: string; institution: string }[];
+};
+
+/** People searched in addition to the demo people. Callers decide who may see them. */
+export type PeopleCorpus = { members: RegisteredMember[]; family: FamilyMember[] };
 
 export interface SearchResult {
   id: string;
   type: SearchResultType;
   // Primary info
   name: Bi;
-  profession?: Bi;
-  jobTitle?: Bi;
-  workplace?: string;
-  location?: Bi;
-  industry?: Bi;
+  profession?: Bi | undefined;
+  jobTitle?: Bi | undefined;
+  workplace?: string | undefined;
+  location?: Bi | undefined;
+  industry?: Bi | undefined;
   // Relationship info (for family members)
-  relationship?: string;
-  primaryMemberId?: string;
-  primaryMemberName?: Bi;
+  relationship?: string | undefined;
+  primaryMemberId?: string | undefined;
+  primaryMemberName?: Bi | undefined;
   // Score and reasons
   score: number;
   reasons: string[];
   // Original data
-  member?: Member;
-  familyMember?: FamilyMember;
+  member?: Member | undefined;
+  familyMember?: FamilyMember | undefined;
 }
 
 // Profession synonyms for better matching
 const PROFESSION_SYNONYMS: Record<string, string[]> = {
-  lawyer: ["attorney", "advocate", "legal counsel", "solicitor", "barrister", "עורך דין", "עורכת דין", "פרקליט"],
+  lawyer: [
+    "attorney",
+    "advocate",
+    "legal counsel",
+    "solicitor",
+    "barrister",
+    "עורך דין",
+    "עורכת דין",
+    "פרקליט",
+  ],
   doctor: ["physician", "medical doctor", "md", "surgeon", "רופא", "רופאה", "דוקטור"],
   chef: ["cook", "culinary", "kitchen", "שף", "שפית", "טבח", "טבחית"],
   engineer: ["developer", "programmer", "coder", "מהנדס", "מהנדסת", "מפתח", "מפתחת"],
@@ -86,7 +100,7 @@ const ROTARY_POSITION_SYNONYMS: Record<string, string[]> = {
 
 // Whole-word match. Hebrew one-letter prefixes (ב, ל, ה, ו, ש, מ, כ) and English plurals are allowed,
 // so "בחיפה" matches "חיפה" but "international" does not match "rn".
-function containsWord(text: string, term: string): boolean {
+export function containsWord(text: string, term: string): boolean {
   const escaped = term.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const prefix = /^[א-ת]/.test(term) ? "[בלהושמכ]?" : "";
   return new RegExp(`(?:^|[^\\p{L}\\p{N}])${prefix}${escaped}s?(?![\\p{L}\\p{N}])`, "u").test(
@@ -110,10 +124,7 @@ function expandQueryWithSynonyms(query: string): string[] {
   for (const term of terms) {
     for (const synonymMap of allSynonyms) {
       for (const [key, synonyms] of Object.entries(synonymMap)) {
-        if (
-          term === key ||
-          synonyms.some((s) => containsWord(query, s))
-        ) {
+        if (term === key || synonyms.some((s) => containsWord(query, s))) {
           expanded.add(key);
           synonyms.forEach((s) => expanded.add(s.toLowerCase()));
         }
@@ -133,11 +144,11 @@ export interface ParsedQuery {
     workplace?: string;
     profession?: string;
   };
-  detectedProfession?: string; // The profession term that was detected
+  detectedProfession?: string | undefined; // The profession term that was detected
 }
 
 // Simple AI-like query parser (deterministic, no external API needed)
-export function parseNaturalLanguageQuery(query: string): ParsedQuery {
+export function parseNaturalLanguageQuery(query: string, corpus?: PeopleCorpus): ParsedQuery {
   const lowerQuery = query.toLowerCase();
   const filters: ParsedQuery["filters"] = {};
   let searchTerms: string[] = [];
@@ -167,7 +178,7 @@ export function parseNaturalLanguageQuery(query: string): ParsedQuery {
   }
 
   // Detect location filters: "in Haifa" or "בחיפה", for any city that appears in the data
-  const cities = [...members.map((m) => m.city), ...familyMembers.flatMap((f) => f.location ?? [])];
+  const { cities } = getEngine(corpus);
   const city = cities.find(
     (c) =>
       ["in", "at", "from"].some((p) => containsWord(lowerQuery, `${p} ${c.en}`)) ||
@@ -177,19 +188,22 @@ export function parseNaturalLanguageQuery(query: string): ParsedQuery {
 
   // Detect workplace filters
   const workplaceMatch = lowerQuery.match(
-    /\b(?:at|working at|works at|employed at|עובד ב|עובדת ב)\s+([a-zA-Zא-ת\s&.]+?)(?:\s*$|\s+(?:in|who|that))/i
+    /\b(?:at|working at|works at|employed at|עובד ב|עובדת ב)\s+([a-zA-Zא-ת\s&.]+?)(?:\s*$|\s+(?:in|who|that))/i,
   );
-  if (workplaceMatch) {
+  if (workplaceMatch?.[1]) {
     filters.workplace = workplaceMatch[1].trim();
   }
 
   // Remove filter words from search terms
-  let cleanedQuery = lowerQuery
+  const cleanedQuery = lowerQuery
     .replace(/\b(show me|find|search for|looking for|מצא|חפש|הראה לי)\b/gi, "")
     .replace(/\b(members whose|people whose|family members who)\b/gi, "")
     .replace(/\b(spouses who are|children who are|spouse is|child is)\b/gi, "")
     .replace(/\b(working at|works at|employed at)\b/gi, "")
-    .replace(/\b(in|at|from|ב)\s*(tel aviv|haifa|jerusalem|herzliya|ramat gan|netanya|תל אביב|חיפה|ירושלים|הרצליה|רמת גן|נתניה)\b/gi, "")
+    .replace(
+      /\b(in|at|from|ב)\s*(tel aviv|haifa|jerusalem|herzliya|ramat gan|netanya|תל אביב|חיפה|ירושלים|הרצליה|רמת גן|נתניה)\b/gi,
+      "",
+    )
     .trim();
 
   // Extract search terms
@@ -198,7 +212,23 @@ export function parseNaturalLanguageQuery(query: string): ParsedQuery {
     .filter((t) => t.length > 1)
     .filter(
       (t) =>
-        !["the", "a", "an", "is", "are", "who", "whose", "that", "of", "את", "של", "עם", "מי", "שהוא", "שהיא"].includes(t)
+        ![
+          "the",
+          "a",
+          "an",
+          "is",
+          "are",
+          "who",
+          "whose",
+          "that",
+          "of",
+          "את",
+          "של",
+          "עם",
+          "מי",
+          "שהוא",
+          "שהיא",
+        ].includes(t),
     );
 
   // Expand with synonyms
@@ -227,39 +257,42 @@ interface SearchDocument {
   type: SearchResultType;
   name: string;
   nameHe: string;
-  profession?: string;
-  professionHe?: string;
-  jobTitle?: string;
-  jobTitleHe?: string;
-  workplace?: string;
-  industry?: string;
-  industryHe?: string;
-  location?: string;
-  locationHe?: string;
-  bio?: string;
-  bioHe?: string;
-  relationship?: string;
-  primaryMemberId?: string;
+  profession?: string | undefined;
+  professionHe?: string | undefined;
+  jobTitle?: string | undefined;
+  jobTitleHe?: string | undefined;
+  workplace?: string | undefined;
+  industry?: string | undefined;
+  industryHe?: string | undefined;
+  location?: string | undefined;
+  locationHe?: string | undefined;
+  bio?: string | undefined;
+  bioHe?: string | undefined;
+  relationship?: string | undefined;
+  primaryMemberId?: string | undefined;
   // New fields from upgraded registration
-  militaryFramework?: string;
-  militaryUnit?: string;
-  militaryRank?: string;
-  interestCategories?: string;
-  expertise?: string;
-  rotaryClub?: string;
-  rotaryPositions?: string;
-  education?: string;
-  educationInstitution?: string;
+  militaryFramework?: string | undefined;
+  militaryUnit?: string | undefined;
+  militaryRank?: string | undefined;
+  interestCategories?: string | undefined;
+  expertise?: string | undefined;
+  rotaryClub?: string | undefined;
+  rotaryPositions?: string | undefined;
+  education?: string | undefined;
+  educationInstitution?: string | undefined;
   // Original data references
-  _member?: Member;
-  _familyMember?: FamilyMember;
+  _member?: Member | undefined;
+  _familyMember?: FamilyMember | undefined;
 }
 
-function buildSearchDocuments(): SearchDocument[] {
+function buildSearchDocuments(
+  people: RegisteredMember[],
+  relatives: FamilyMember[],
+): SearchDocument[] {
   const docs: SearchDocument[] = [];
 
   // Add all primary members
-  for (const m of members) {
+  for (const m of people) {
     docs.push({
       id: m.id,
       type: "member",
@@ -281,15 +314,23 @@ function buildSearchDocuments(): SearchDocument[] {
         .join(" · "),
       rotaryClub: `${m.clubName.he} · ${m.clubName.en}`,
       ...(m.rotaryRole && { rotaryPositions: `${m.rotaryRole.he} · ${m.rotaryRole.en}` }),
+      ...((m.interests?.length || m.languages.length) &&
+        "interests" in m && {
+          interestCategories: [...(m.interests ?? []), ...m.languages]
+            .flatMap((i) => [i.he, i.en])
+            .join(" · "),
+        }),
+      ...(m.education?.length && {
+        education: m.education.map((e) => e.field).join(" · "),
+        educationInstitution: m.education.map((e) => e.institution).join(" · "),
+      }),
       _member: m,
     });
   }
 
   // Add all searchable family members
-  for (const f of familyMembers) {
+  for (const f of relatives) {
     if (!f.searchable) continue;
-
-    const primaryMember = members.find((m) => m.id === f.primaryMemberId);
 
     docs.push({
       id: f.id,
@@ -316,14 +357,47 @@ function buildSearchDocuments(): SearchDocument[] {
   return docs;
 }
 
-// Fuse.js instance for fuzzy search
-let fuseInstance: Fuse<SearchDocument> | null = null;
-let searchDocuments: SearchDocument[] = [];
+type Engine = {
+  documents: SearchDocument[];
+  fuse: Fuse<SearchDocument>;
+  membersById: Map<string, RegisteredMember>;
+  cities: Bi[];
+};
 
-function getFuseInstance(): Fuse<SearchDocument> {
-  if (!fuseInstance) {
-    searchDocuments = buildSearchDocuments();
-    fuseInstance = new Fuse(searchDocuments, {
+// The demo people never change, and a loaded corpus is replaced rather than edited, so each is
+// indexed once.
+let demoEngine: Engine | undefined;
+const engines = new WeakMap<PeopleCorpus, Engine>();
+
+/** The same person must never be listed twice; the first entry wins. */
+export function uniqueById<T extends { id: string }>(people: T[]): T[] {
+  const seen = new Set<string>();
+  return people.filter((person) => !seen.has(person.id) && seen.add(person.id));
+}
+
+function getEngine(corpus?: PeopleCorpus): Engine {
+  if (!corpus) return (demoEngine ??= createEngine(members, familyMembers));
+  let engine = engines.get(corpus);
+  if (!engine) {
+    engine = createEngine(
+      uniqueById([...members, ...corpus.members]),
+      uniqueById([...familyMembers, ...corpus.family]),
+    );
+    engines.set(corpus, engine);
+  }
+  return engine;
+}
+
+function createEngine(people: RegisteredMember[], relatives: FamilyMember[]): Engine {
+  const documents = buildSearchDocuments(people, relatives);
+  return {
+    documents,
+    membersById: new Map(people.map((m) => [m.id, m])),
+    // Typed by people themselves, so a one-letter "city" must not match ordinary words.
+    cities: [...people.map((m) => m.city), ...relatives.flatMap((f) => f.location ?? [])].filter(
+      (c) => c.he.length > 1 && c.en.length > 1 && !SEARCH_STOP_WORDS.has(c.en.toLowerCase()),
+    ),
+    fuse: new Fuse(documents, {
       keys: [
         { name: "name", weight: 0.35 },
         { name: "nameHe", weight: 0.35 },
@@ -357,14 +431,33 @@ function getFuseInstance(): Fuse<SearchDocument> {
       useExtendedSearch: false,
       isCaseSensitive: false,
       findAllMatches: true,
-    });
-  }
-  return fuseInstance;
+    }),
+  };
 }
 
 const SEARCH_STOP_WORDS = new Set([
-  "the", "a", "an", "is", "are", "who", "whose", "that", "of", "in", "at", "for", "and", "find", "me",
-  "את", "של", "עם", "מי", "או", "שהוא", "שהיא",
+  "the",
+  "a",
+  "an",
+  "is",
+  "are",
+  "who",
+  "whose",
+  "that",
+  "of",
+  "in",
+  "at",
+  "for",
+  "and",
+  "find",
+  "me",
+  "את",
+  "של",
+  "עם",
+  "מי",
+  "או",
+  "שהוא",
+  "שהיא",
 ]);
 
 function documentText(doc: SearchDocument): string {
@@ -376,11 +469,15 @@ function documentText(doc: SearchDocument): string {
 
 // Match each term on its own and add up the scores. (Searching for all terms as one long
 // string finds nothing, because no single field contains the whole string.)
-function rankDocuments(query: string): { item: SearchDocument; score: number }[] {
-  const fuse = getFuseInstance();
+function rankDocuments(
+  query: string,
+  { fuse, documents }: Engine,
+): { item: SearchDocument; score: number }[] {
   const phrase = query.trim().toLowerCase();
   const words = [
-    ...new Set(phrase.split(/[\s,.:;?!־]+/).filter((w) => w.length > 1 && !SEARCH_STOP_WORDS.has(w))),
+    ...new Set(
+      phrase.split(/[\s,.:;?!־]+/).filter((w) => w.length > 1 && !SEARCH_STOP_WORDS.has(w)),
+    ),
   ];
   const synonyms = expandQueryWithSynonyms(phrase).filter((t) => !words.includes(t));
 
@@ -388,7 +485,7 @@ function rankDocuments(query: string): { item: SearchDocument; score: number }[]
     // Fuzzy matching is meaningless for very short terms ("AI" would match "Haifa").
     if (term.length <= 3) {
       return new Map(
-        searchDocuments.filter((d) => containsWord(documentText(d), term)).map((d) => [d, 0.8]),
+        documents.filter((d) => containsWord(documentText(d), term)).map((d) => [d, 0.8]),
       );
     }
     return new Map(fuse.search(term).map((r) => [r.item, 1 - (r.score ?? 0)]));
@@ -415,36 +512,22 @@ function rankDocuments(query: string): { item: SearchDocument; score: number }[]
 
 // Typo correction using Levenshtein distance
 function levenshteinDistance(a: string, b: string): number {
-  const matrix: number[][] = [];
-
-  for (let i = 0; i <= b.length; i++) {
-    matrix[i] = [i];
-  }
-  for (let j = 0; j <= a.length; j++) {
-    matrix[0][j] = j;
-  }
-
+  let previous = Array.from({ length: a.length + 1 }, (_, j) => j);
   for (let i = 1; i <= b.length; i++) {
+    const current = [i];
     for (let j = 1; j <= a.length; j++) {
-      if (b.charAt(i - 1) === a.charAt(j - 1)) {
-        matrix[i][j] = matrix[i - 1][j - 1];
-      } else {
-        matrix[i][j] = Math.min(
-          matrix[i - 1][j - 1] + 1,
-          matrix[i][j - 1] + 1,
-          matrix[i - 1][j] + 1
-        );
-      }
+      const substitution = (previous[j - 1] ?? 0) + (b[i - 1] === a[j - 1] ? 0 : 1);
+      current.push(Math.min(substitution, (current[j - 1] ?? 0) + 1, (previous[j] ?? 0) + 1));
     }
+    previous = current;
   }
-
-  return matrix[b.length][a.length];
+  return previous[a.length] ?? 0;
 }
 
 // Find closest profession match with typo tolerance
 function findClosestProfession(term: string): string | null {
   const allProfessions = Object.keys(PROFESSION_SYNONYMS).concat(
-    Object.values(PROFESSION_SYNONYMS).flat()
+    Object.values(PROFESSION_SYNONYMS).flat(),
   );
 
   // Words that are already part of a known profession ("עורך", "דין") are not typos.
@@ -479,16 +562,17 @@ export function smartSearch(
   query: string,
   options: {
     limit?: number;
-    relationshipFilter?: "member" | "spouse" | "child" | "family" | "all";
-    locationFilter?: string;
-  } = {}
+    relationshipFilter?: "member" | "spouse" | "child" | "family" | "all" | undefined;
+    locationFilter?: string | undefined;
+    corpus?: PeopleCorpus | undefined;
+  } = {},
 ): SearchResult[] {
-  const { limit = 50, relationshipFilter = "all", locationFilter } = options;
+  const { limit = 50, relationshipFilter = "all", locationFilter, corpus } = options;
+  const engine = getEngine(corpus);
 
   if (!query.trim()) {
     // Return all results if no query
-    const docs = searchDocuments.length > 0 ? searchDocuments : buildSearchDocuments();
-    return docs
+    return engine.documents
       .filter((doc) => {
         if (relationshipFilter === "member") return doc.type === "member";
         if (relationshipFilter === "family") return doc.type === "family";
@@ -506,13 +590,13 @@ export function smartSearch(
         return true;
       })
       .slice(0, limit)
-      .map((doc) => documentToSearchResult(doc, 0, []));
+      .map((doc) => documentToSearchResult(doc, 0, [], engine));
   }
 
   // Parse the natural language query
-  const parsed = parseNaturalLanguageQuery(query);
+  const parsed = parseNaturalLanguageQuery(query, corpus);
 
-  const ranked = rankDocuments(query);
+  const ranked = rankDocuments(query, engine);
 
   // Convert to SearchResult and apply filters
   const results: SearchResult[] = [];
@@ -522,12 +606,21 @@ export function smartSearch(
     let score = result.score;
 
     // Apply relationship filter
-    const effectiveRelFilter = relationshipFilter !== "all" ? relationshipFilter : parsed.filters.relationship;
+    const effectiveRelFilter =
+      relationshipFilter !== "all" ? relationshipFilter : parsed.filters.relationship;
     if (effectiveRelFilter) {
       if (effectiveRelFilter === "member" && doc.type !== "member") continue;
       if (effectiveRelFilter === "family" && doc.type !== "family") continue;
-      if (effectiveRelFilter === "spouse" && !(doc.type === "family" && doc.relationship === "spouse")) continue;
-      if (effectiveRelFilter === "child" && !(doc.type === "family" && doc.relationship === "child")) continue;
+      if (
+        effectiveRelFilter === "spouse" &&
+        !(doc.type === "family" && doc.relationship === "spouse")
+      )
+        continue;
+      if (
+        effectiveRelFilter === "child" &&
+        !(doc.type === "family" && doc.relationship === "child")
+      )
+        continue;
     }
 
     // Apply location filter
@@ -540,18 +633,21 @@ export function smartSearch(
     // Apply strict profession filter when a profession was explicitly detected
     if (parsed.detectedProfession) {
       const synonyms = PROFESSION_SYNONYMS[parsed.detectedProfession] || [];
-      const allProfessionTerms = [parsed.detectedProfession, ...synonyms].map(t => t.toLowerCase());
+      const allProfessionTerms = [parsed.detectedProfession, ...synonyms].map((t) =>
+        t.toLowerCase(),
+      );
 
       const docProfession = (doc.profession || "").toLowerCase();
       const docProfessionHe = (doc.professionHe || "").toLowerCase();
       const docJobTitle = (doc.jobTitle || "").toLowerCase();
       const docJobTitleHe = (doc.jobTitleHe || "").toLowerCase();
 
-      const matchesProfession = allProfessionTerms.some(term =>
-        docProfession.includes(term) ||
-        docProfessionHe.includes(term) ||
-        docJobTitle.includes(term) ||
-        docJobTitleHe.includes(term)
+      const matchesProfession = allProfessionTerms.some(
+        (term) =>
+          docProfession.includes(term) ||
+          docProfessionHe.includes(term) ||
+          docJobTitle.includes(term) ||
+          docJobTitleHe.includes(term),
       );
 
       if (!matchesProfession) continue;
@@ -583,7 +679,7 @@ export function smartSearch(
       reasons.push(doc.industry || doc.industryHe || "");
     }
 
-    results.push(documentToSearchResult(doc, score, reasons.slice(0, 3)));
+    results.push(documentToSearchResult(doc, score, reasons.slice(0, 3), engine));
   }
 
   return results.slice(0, limit);
@@ -593,7 +689,8 @@ export function smartSearch(
 function documentToSearchResult(
   doc: SearchDocument,
   score: number,
-  reasons: string[]
+  reasons: string[],
+  { membersById }: Engine,
 ): SearchResult {
   if (doc.type === "member" && doc._member) {
     const m = doc._member;
@@ -612,7 +709,7 @@ function documentToSearchResult(
     };
   } else if (doc.type === "family" && doc._familyMember) {
     const f = doc._familyMember;
-    const primaryMember = members.find((m) => m.id === f.primaryMemberId);
+    const primaryMember = membersById.get(f.primaryMemberId);
     return {
       id: f.id,
       type: "family",
@@ -642,9 +739,50 @@ function documentToSearchResult(
   };
 }
 
+/** The city as written in the data, when some searchable person lives there. */
+export function findKnownCity(name: string, corpus?: PeopleCorpus): string | undefined {
+  const wanted = name.trim().toLowerCase();
+  return getEngine(corpus).cities.find(
+    (c) => c.he.toLowerCase() === wanted || c.en.toLowerCase() === wanted,
+  )?.en;
+}
+
+const vocabularies = new WeakMap<Engine, Set<string>>();
+const splitWords = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/**
+ * True when every word is one the ordinary search already knows: a name, job, employer, city, field
+ * or synonym. Such a query gains nothing from AI, and names in particular need not leave the server.
+ */
+export function understandsQuery(query: string, corpus?: PeopleCorpus): boolean {
+  const engine = getEngine(corpus);
+  let known = vocabularies.get(engine);
+  if (!known) {
+    const texts = engine.documents.flatMap((d) => [
+      ...[d.name, d.nameHe, d.profession, d.professionHe, d.jobTitle, d.jobTitleHe, d.workplace],
+      ...[d.industry, d.industryHe, d.location, d.locationHe, d.expertise, d.rotaryClub],
+    ]);
+    const synonyms = [
+      PROFESSION_SYNONYMS,
+      MILITARY_SYNONYMS,
+      INTEREST_SYNONYMS,
+      ROTARY_POSITION_SYNONYMS,
+    ].flatMap((map) => Object.entries(map).flat(2));
+    known = new Set([...texts, ...synonyms].flatMap((text) => (text ? splitWords(text) : [])));
+    vocabularies.set(engine, known);
+  }
+  const words = splitWords(query).filter((word) => !SEARCH_STOP_WORDS.has(word));
+  return words.every(
+    (word) =>
+      known.has(word) ||
+      (/^[בלהושמכ][א-ת]{2,}$/.test(word) && known.has(word.slice(1))) ||
+      (/^[a-z]{3,}s$/.test(word) && known.has(word.slice(0, -1))),
+  );
+}
+
 // Get unique values for faceted filtering
 export function getSmartSearchFacets() {
-  const docs = searchDocuments.length > 0 ? searchDocuments : buildSearchDocuments();
+  const docs = getEngine().documents;
 
   const professions = new Set<string>();
   const industries = new Set<string>();
@@ -668,7 +806,7 @@ export function getSmartSearchFacets() {
 
 // Statistics
 export function getSearchStats() {
-  const docs = searchDocuments.length > 0 ? searchDocuments : buildSearchDocuments();
+  const docs = getEngine().documents;
   return {
     totalMembers: docs.filter((d) => d.type === "member").length,
     totalFamilyMembers: docs.filter((d) => d.type === "family").length,

@@ -5,9 +5,15 @@ import { PersonAvatar } from "@/components/PersonAvatar";
 import { SlidingTabs } from "@/components/SlidingTabs";
 import { members } from "@/data/members";
 import { useI18n } from "@/lib/i18n";
-import { countBy, type Category } from "@/lib/network-counts";
+import { countBy } from "@/lib/network-counts";
+import { getNetworkGroups } from "@/lib/search.functions";
 
 export const Route = createFileRoute("/network")({
+  // Signed-in visitors also see registered people; everyone else gets the groups below
+  loader: async () => {
+    const answer = await getNetworkGroups().catch(() => undefined);
+    return { groups: answer?.ok ? answer.data : null };
+  },
   head: () => ({
     meta: [
       { title: "גילוי הרשת | Rotary Connect Israel" },
@@ -26,7 +32,7 @@ export const Route = createFileRoute("/network")({
 });
 
 const LIMIT = 16;
-const GROUPS: Record<GroupKey, Category[]> = {
+const GROUPS = {
   industries: countBy((m) => [m.industry]),
   professions: countBy((m) => [m.profession]),
   expertise: countBy((m) => m.expertise),
@@ -40,7 +46,8 @@ function NetworkPage() {
   const [group, setGroup] = useState<GroupKey>("industries");
   const [expanded, setExpanded] = useState(false);
   const options = useMemo(() => KEYS.map((key) => ({ value: key, label: t(key) })), [t]);
-  const items = GROUPS[group];
+  const { groups } = Route.useLoaderData();
+  const items = (groups ?? GROUPS)[group];
   const shown = expanded ? items : items.slice(0, LIMIT);
 
   return (
