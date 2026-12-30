@@ -31,6 +31,7 @@ import { Route as ApiMembersNewRouteImport } from './routes/api/members/new'
 import { Route as ApiPhotosIndexRouteImport } from './routes/api/photos/index'
 import { Route as ApiPhotosIdRouteImport } from './routes/api/photos/$id'
 import { Route as ApiPhotosMineRouteImport } from './routes/api/photos/mine'
+import { Route as ApiVoiceTranscribeRouteImport } from './routes/api/voice/transcribe'
 import { Route as ApiMembersIdFamilyRouteImport } from './routes/api/members/$id.family'
 
 const IndexRoute = IndexRouteImport.update({
@@ -143,6 +144,11 @@ const ApiPhotosMineRoute = ApiPhotosMineRouteImport.update({
   path: '/api/photos/mine',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiVoiceTranscribeRoute = ApiVoiceTranscribeRouteImport.update({
+  id: '/api/voice/transcribe',
+  path: '/api/voice/transcribe',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMembersIdFamilyRoute = ApiMembersIdFamilyRouteImport.update({
   id: '/family',
   path: '/family',
@@ -170,6 +176,7 @@ export interface FileRoutesByFullPath {
   '/api/members/new': typeof ApiMembersNewRoute
   '/api/photos/$id': typeof ApiPhotosIdRoute
   '/api/photos/mine': typeof ApiPhotosMineRoute
+  '/api/voice/transcribe': typeof ApiVoiceTranscribeRoute
   '/api/members/': typeof ApiMembersIndexRoute
   '/api/photos/': typeof ApiPhotosIndexRoute
   '/api/members/$id/family': typeof ApiMembersIdFamilyRoute
@@ -195,6 +202,7 @@ export interface FileRoutesByTo {
   '/api/members/new': typeof ApiMembersNewRoute
   '/api/photos/$id': typeof ApiPhotosIdRoute
   '/api/photos/mine': typeof ApiPhotosMineRoute
+  '/api/voice/transcribe': typeof ApiVoiceTranscribeRoute
   '/api/members': typeof ApiMembersIndexRoute
   '/api/photos': typeof ApiPhotosIndexRoute
   '/api/members/$id/family': typeof ApiMembersIdFamilyRoute
@@ -221,6 +229,7 @@ export interface FileRoutesById {
   '/api/members/new': typeof ApiMembersNewRoute
   '/api/photos/$id': typeof ApiPhotosIdRoute
   '/api/photos/mine': typeof ApiPhotosMineRoute
+  '/api/voice/transcribe': typeof ApiVoiceTranscribeRoute
   '/api/members/': typeof ApiMembersIndexRoute
   '/api/photos/': typeof ApiPhotosIndexRoute
   '/api/members/$id/family': typeof ApiMembersIdFamilyRoute
@@ -248,6 +257,7 @@ export interface FileRouteTypes {
     | '/api/members/new'
     | '/api/photos/$id'
     | '/api/photos/mine'
+    | '/api/voice/transcribe'
     | '/api/members/'
     | '/api/photos/'
     | '/api/members/$id/family'
@@ -273,6 +283,7 @@ export interface FileRouteTypes {
     | '/api/members/new'
     | '/api/photos/$id'
     | '/api/photos/mine'
+    | '/api/voice/transcribe'
     | '/api/members'
     | '/api/photos'
     | '/api/members/$id/family'
@@ -298,6 +309,7 @@ export interface FileRouteTypes {
     | '/api/members/new'
     | '/api/photos/$id'
     | '/api/photos/mine'
+    | '/api/voice/transcribe'
     | '/api/members/'
     | '/api/photos/'
     | '/api/members/$id/family'
@@ -324,6 +336,7 @@ export interface RootRouteChildren {
   ApiMembersNewRoute: typeof ApiMembersNewRoute
   ApiPhotosIdRoute: typeof ApiPhotosIdRoute
   ApiPhotosMineRoute: typeof ApiPhotosMineRoute
+  ApiVoiceTranscribeRoute: typeof ApiVoiceTranscribeRoute
   ApiMembersIndexRoute: typeof ApiMembersIndexRoute
   ApiPhotosIndexRoute: typeof ApiPhotosIndexRoute
 }
@@ -484,6 +497,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPhotosMineRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/voice/transcribe': {
+      id: '/api/voice/transcribe'
+      path: '/api/voice/transcribe'
+      fullPath: '/api/voice/transcribe'
+      preLoaderRoute: typeof ApiVoiceTranscribeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/members/$id/family': {
       id: '/api/members/$id/family'
       path: '/family'
@@ -527,6 +547,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMembersNewRoute: ApiMembersNewRoute,
   ApiPhotosIdRoute: ApiPhotosIdRoute,
   ApiPhotosMineRoute: ApiPhotosMineRoute,
+  ApiVoiceTranscribeRoute: ApiVoiceTranscribeRoute,
   ApiMembersIndexRoute: ApiMembersIndexRoute,
   ApiPhotosIndexRoute: ApiPhotosIndexRoute,
 }
