@@ -165,6 +165,22 @@ const RELATIONSHIP_WORDS: Array<[Relationship, string[]]> = [
   ["family", "family|family member|משפחה|משפחת|בן משפחה".split("|")],
   ["member", "rotary member|member|חבר רוטרי|חברת רוטרי|חברי רוטרי".split("|")],
 ];
+/** The query without the words that only say whom it asks for: "בת הזוג של דני" becomes "דני". */
+function withoutRelationship(query: string): string {
+  const possessive = /['’]s(?=\s|$)/g;
+  let text = query.replace(possessive, "");
+  if (!relationshipIn(query)) return text;
+  const words = RELATIONSHIP_WORDS.flatMap(([, list]) => list);
+  for (const word of words.sort((a, b) => b.length - a.length)) {
+    text = text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${word}s?(?![\\p{L}\\p{N}])`, "giu"), " ");
+  }
+  text = text
+    .replace(/(?<!\p{L})של(?!\p{L})/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return text || query;
+}
+
 /** Whom the words of a query ask for, such as somebody's partner. */
 export function relationshipIn(query: string): Relationship | undefined {
   const text = query.replace(/['’]s(?=\s|$)/g, "");
@@ -530,6 +546,28 @@ function levenshteinDistance(a: string, b: string): number {
   return previous[a.length] ?? 0;
 }
 
+/** One wrong letter or two swapped ones. Another form of the word, such as a plural, is no mistake. */
+export function isMisspelling(typed: string, suggested: string): boolean {
+  const [a, b] = [typed.trim().toLowerCase(), suggested.trim().toLowerCase()];
+  if (a.length < 4 || a.startsWith(b) || b.startsWith(a)) return false;
+  const distance = levenshteinDistance(a, b);
+  const letters = (word: string) => [...word].sort().join("");
+  return distance === 1 || (distance === 2 && letters(a) === letters(b));
+}
+
+/** Applies the AI's corrections that really are spelling corrections, or returns null. */
+export function applyCorrections(
+  query: string,
+  corrections: Array<{ original: string; suggested: string }>,
+): string | null {
+  const corrected = corrections.reduce(
+    (text, { original, suggested }) =>
+      isMisspelling(original, suggested) ? text.replace(original, () => suggested) : text,
+    query,
+  );
+  return corrected === query ? null : corrected;
+}
+
 // Find closest profession match with typo tolerance
 function findClosestProfession(term: string): string | null {
   // One changed letter turns almost any short word ("my", "של") into another word.
@@ -541,13 +579,13 @@ function findClosestProfession(term: string): string | null {
   // Words that are already part of a known profession ("עורך", "דין") are not typos.
   if (allProfessions.some((p) => containsWord(p, term))) return null;
 
-  const maxDistance = term.length <= 4 ? 1 : 2;
   let closest: string | null = null;
   let minDistance = Infinity;
 
   for (const profession of allProfessions) {
+    if (!isMisspelling(term, profession)) continue;
     const distance = levenshteinDistance(term.toLowerCase(), profession.toLowerCase());
-    if (distance < minDistance && distance <= maxDistance) {
+    if (distance < minDistance) {
       minDistance = distance;
       closest = profession;
     }
@@ -616,7 +654,7 @@ export function smartSearch(
   // Parse the natural language query
   const parsed = parseNaturalLanguageQuery(query, corpus);
 
-  const ranked = rankDocuments(query, engine);
+  const ranked = rankDocuments(withoutRelationship(query), engine);
 
   // Convert to SearchResult and apply filters
   const results: SearchResult[] = [];

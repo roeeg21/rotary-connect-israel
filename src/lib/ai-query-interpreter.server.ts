@@ -150,13 +150,16 @@ function providers() {
   ];
 }
 
-/** AI services often refuse a request for a moment when they are busy. */
+/**
+ * AI services often refuse a request for a moment when they are busy. A used-up allowance (429)
+ * lasts longer, and trying again would only use more of it.
+ */
 async function retryOnce<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {
     const status = Number((error as { status?: unknown }).status ?? 0);
-    if (status >= 400 && status < 500 && status !== 429) throw error;
+    if (status >= 400 && status < 500) throw error;
     logError("search-ai-retry", error);
     await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
     return run();

@@ -74,16 +74,18 @@ describe("understanding a query with AI", () => {
     expect(await interpret("somebody knowledgeable about blockchain")).toBeTruthy();
     expect(mocks.complete).not.toHaveBeenCalled();
   });
-  it("tries once more when the AI service is busy, but not after a refused key", async () => {
+  it("tries once more when the AI service is busy, but not after a refusal", async () => {
     const busy = Object.assign(new Error("busy"), { status: 503 });
     mocks.complete.mockRejectedValueOnce(busy).mockResolvedValue(reply(intent));
     const interpret = await load();
     const query = "somebody knowledgeable about blockchain";
     expect((await interpret(query)).entities.skills).toEqual(["blockchain"]);
     expect(mocks.complete).toHaveBeenCalledTimes(2);
-    mocks.complete.mockClear().mockRejectedValue(Object.assign(new Error("key"), { status: 401 }));
-    await interpret("somebody knowledgeable about beekeeping");
-    expect(mocks.complete).toHaveBeenCalledTimes(1);
+    for (const status of [401, 429]) {
+      mocks.complete.mockClear().mockRejectedValue(Object.assign(new Error("no"), { status }));
+      await interpret(`somebody knowledgeable about beekeeping ${status}`);
+      expect(mocks.complete).toHaveBeenCalledTimes(1);
+    }
   });
   it("does not remember searches for a person", async () => {
     const person = { ...intent, searchType: "person", entities: { names: ["Zelda Q"] } };

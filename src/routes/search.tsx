@@ -26,7 +26,7 @@ import { getSearchableFamilyMembers } from "@/data/family-members";
 import { members, type Bi } from "@/data/members";
 import { useAppState } from "@/lib/app-state";
 import { useI18n } from "@/lib/i18n";
-import { correctQuery } from "@/lib/smart-search";
+import { applyCorrections, correctQuery } from "@/lib/smart-search";
 import { useAISearch } from "@/lib/useAISearch";
 
 export const Route = createFileRoute("/search")({
@@ -135,9 +135,7 @@ function SearchPage() {
 
   // Spelling suggestion (from AI or fallback)
   const spellingSuggestion = useMemo(() => {
-    const fromAi = aiCorrections?.find(({ original }) => original && q.includes(original));
-    if (fromAi) return q.replace(fromAi.original, () => fromAi.suggested);
-    return correctQuery(q);
+    return applyCorrections(q, aiCorrections ?? []) ?? correctQuery(q);
   }, [q, aiCorrections]);
 
   useEffect(() => {
