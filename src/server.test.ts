@@ -23,6 +23,8 @@ it("refuses oversized server-function bodies, also when no size is declared", as
   });
   expect((await server.fetch(post("/_serverFn/x", endless), {}, {})).status).toBe(413);
   expect(sent).toBeLessThan(12);
+  const encoded = post("/%5FserverFn/x", new Uint8Array(600_000));
+  expect((await server.fetch(encoded, {}, {})).status).toBe(413);
   const declared = post("/_serverFn/x", "x", { "content-length": "500000000" });
   expect((await server.fetch(declared, {}, {})).status).toBe(413);
   expect(handler).not.toHaveBeenCalled();

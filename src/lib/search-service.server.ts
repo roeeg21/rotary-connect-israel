@@ -257,7 +257,13 @@ export async function searchWithAi(input: SearchInput): Promise<Personal<AISearc
   const chosen = input.relationshipFilter === "all" ? undefined : input.relationshipFilter;
   const text = options.searchTerms.join(" ").slice(0, 500) || query;
   const run = (relationshipFilter: SearchInput["relationshipFilter"]) =>
-    smartSearch(text, { limit, relationshipFilter, locationFilter, corpus });
+    smartSearch(text, {
+      limit,
+      relationshipFilter,
+      locationFilter,
+      corpus,
+      guessRelationship: false,
+    });
 
   let relationshipFilter = chosen ?? options.relationshipFilter;
   let results = run(relationshipFilter);

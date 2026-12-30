@@ -29,8 +29,7 @@ const HEADERS: Record<string, string> = {
   "X-Frame-Options": "DENY",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   // The registration chat needs the microphone and camera on our own pages only.
-  "Permissions-Policy":
-    "camera=(self), microphone=(self), geolocation=(), payment=(), usb=(), interest-cohort=()",
+  "Permissions-Policy": "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()",
   "Cross-Origin-Opener-Policy": "same-origin",
   "Cross-Origin-Resource-Policy": "same-origin",
 };
@@ -49,8 +48,18 @@ export function withSecurityHeaders(request: Request, response: Response): Respo
     secured.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   }
   // API and server-function replies can hold personal details.
-  if (/^\/(?:api|_serverFn)\//.test(url.pathname) && !secured.headers.has("Cache-Control")) {
+  const isPrivate = request.method === "POST" || /^\/(?:api|_serverFn)\//.test(decodePath(url));
+  if (isPrivate && !secured.headers.has("Cache-Control")) {
     secured.headers.set("Cache-Control", "no-store");
   }
   return secured;
+}
+
+/** The router accepts encoded spellings such as /%5FserverFn too. */
+function decodePath({ pathname }: URL): string {
+  try {
+    return decodeURIComponent(pathname);
+  } catch {
+    return pathname;
+  }
 }

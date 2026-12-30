@@ -147,6 +147,32 @@ export interface ParsedQuery {
   detectedProfession?: string | undefined; // The profession term that was detected
 }
 
+type Relationship = "member" | "spouse" | "child" | "family";
+/** "בן" alone is also a first name, so it counts only in "בן של" and similar. */
+const RELATIONSHIP_WORDS: Array<[Relationship, string[]]> = [
+  [
+    "spouse",
+    "spouse|wife|husband|partner|בן זוג|בת זוג|בן הזוג|בת הזוג|בני זוג|בני הזוג|אשתו|אשת|אישתו|בעלה".split(
+      "|",
+    ),
+  ],
+  [
+    "child",
+    "child|children|son|daughter|kid|ילד|ילדה|ילדים|ילדיו|הבן של|הבת של|בן של|בת של|בנו של|בתו של".split(
+      "|",
+    ),
+  ],
+  ["family", "family|family member|משפחה|משפחת|בן משפחה".split("|")],
+  ["member", "rotary member|member|חבר רוטרי|חברת רוטרי|חברי רוטרי".split("|")],
+];
+/** Whom the words of a query ask for, such as somebody's partner. */
+export function relationshipIn(query: string): Relationship | undefined {
+  const text = query.replace(/['’]s(?=\s|$)/g, "");
+  return RELATIONSHIP_WORDS.find(([, words]) =>
+    words.some((word) => containsWord(text, word)),
+  )?.[0];
+}
+
 // Simple AI-like query parser (deterministic, no external API needed)
 export function parseNaturalLanguageQuery(query: string, corpus?: PeopleCorpus): ParsedQuery {
   const lowerQuery = query.toLowerCase();
@@ -154,28 +180,8 @@ export function parseNaturalLanguageQuery(query: string, corpus?: PeopleCorpus):
   let searchTerms: string[] = [];
 
   // Detect relationship filters
-  const spousePatterns = [
-    /\b(spouse|wife|husband|partner|בן זוג|בת זוג|אשת|בעל)\b/i,
-    /\b(whose (?:spouse|wife|husband|partner)s? (?:is|are))\b/i,
-    /\b(spouses who)\b/i,
-  ];
-  const childPatterns = [
-    /\b(child|children|son|daughter|kid|ילד|ילדה|בן|בת)\b/i,
-    /\b(whose (?:child|children|son|daughter)s? (?:is|are))\b/i,
-    /\b(children who)\b/i,
-  ];
-  const familyPatterns = [/\b(family|family member|משפחה|בן משפחה)\b/i];
-  const memberPatterns = [/\b(member|rotary member|חבר רוטרי)\b/i];
-
-  if (spousePatterns.some((p) => p.test(lowerQuery))) {
-    filters.relationship = "spouse";
-  } else if (childPatterns.some((p) => p.test(lowerQuery))) {
-    filters.relationship = "child";
-  } else if (familyPatterns.some((p) => p.test(lowerQuery))) {
-    filters.relationship = "family";
-  } else if (memberPatterns.some((p) => p.test(lowerQuery))) {
-    filters.relationship = "member";
-  }
+  const relationship = relationshipIn(query);
+  if (relationship) filters.relationship = relationship;
 
   // Detect location filters: "in Haifa" or "בחיפה", for any city that appears in the data
   const { cities } = getEngine(corpus);
@@ -526,6 +532,8 @@ function levenshteinDistance(a: string, b: string): number {
 
 // Find closest profession match with typo tolerance
 function findClosestProfession(term: string): string | null {
+  // One changed letter turns almost any short word ("my", "של") into another word.
+  if (term.length < 4) return null;
   const allProfessions = Object.keys(PROFESSION_SYNONYMS).concat(
     Object.values(PROFESSION_SYNONYMS).flat(),
   );
@@ -557,6 +565,15 @@ export function suggestSpellingCorrection(term: string): string | null {
   return null;
 }
 
+/** The whole query with its first misspelled word corrected, or null. */
+export function correctQuery(query: string): string | null {
+  for (const word of query.split(/\s+/)) {
+    const suggestion = suggestSpellingCorrection(word);
+    if (suggestion) return query.replace(word, () => suggestion);
+  }
+  return null;
+}
+
 // Main smart search function
 export function smartSearch(
   query: string,
@@ -565,9 +582,12 @@ export function smartSearch(
     relationshipFilter?: "member" | "spouse" | "child" | "family" | "all" | undefined;
     locationFilter?: string | undefined;
     corpus?: PeopleCorpus | undefined;
+    /** False when somebody already decided whom the query asks for, for example the AI. */
+    guessRelationship?: boolean;
   } = {},
 ): SearchResult[] {
   const { limit = 50, relationshipFilter = "all", locationFilter, corpus } = options;
+  const { guessRelationship = true } = options;
   const engine = getEngine(corpus);
 
   if (!query.trim()) {
@@ -607,7 +627,11 @@ export function smartSearch(
 
     // Apply relationship filter
     const effectiveRelFilter =
-      relationshipFilter !== "all" ? relationshipFilter : parsed.filters.relationship;
+      relationshipFilter !== "all"
+        ? relationshipFilter
+        : guessRelationship
+          ? parsed.filters.relationship
+          : undefined;
     if (effectiveRelFilter) {
       if (effectiveRelFilter === "member" && doc.type !== "member") continue;
       if (effectiveRelFilter === "family" && doc.type !== "family") continue;

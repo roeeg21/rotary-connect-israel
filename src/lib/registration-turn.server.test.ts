@@ -95,6 +95,60 @@ describe("understanding messages", () => {
     }
   });
 
+  it("keeps everything else when the AI marks one detail as unclear", async () => {
+    const reading = {
+      updates: [
+        ...[...required, ["profile.workplace", "Carmel Clinic"]].map(([path, value]) => ({
+          path,
+          value,
+        })),
+        { path: "profile.city", value: null },
+        "nonsense",
+      ],
+      skippedFields: null,
+      answer: null,
+      unclear: ["joinYear"],
+    };
+    const sender = sending(JSON.stringify(reading));
+    const initial = createInitialState("test-session", "en");
+    const { state, text } = await turn(
+      initial,
+      "Dana Cohen, 46, dana@example.com, joined 2015 or 2016",
+      sender,
+    );
+    expect(sender).toHaveBeenCalledTimes(1);
+    expect(state.profile).toMatchObject({ firstName: "Dana", workplace: "Carmel Clinic" });
+    expect(state.joinYear).toBeUndefined();
+    expect(state.pendingQuestions).toEqual(["joinYear"]);
+    expect(text).not.toContain("only understand simple answers");
+  });
+
+  it("reads a bare number as the age when it is the first message", async () => {
+    const sender = sending();
+    const { state } = await turn(createInitialState("test-session", "he"), "51", sender);
+    expect(state.profile.age).toBe(51);
+    expect(sender).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["en", "Sorry, I live in Acre, not Haifa", "Acre"],
+    ["he", "סליחה, אני גרה בעכו ולא בחיפה", "עכו"],
+  ] as const)(
+    "does not change the club when the home is corrected (%s)",
+    async (lang, message, city) => {
+      const { state } = await turn(filled(lang), message, sending(read([["customClub", city]])));
+      expect(state.customClub).toBe("Haifa");
+      expect(state.profile.city).toBe(city);
+    },
+  );
+
+  it("names the detail that a correction replaced", async () => {
+    const sender = sending(read([["customClub", "Acre"]]));
+    const { state, text } = await turn(filled(), "Sorry, my club is Acre", sender);
+    expect(state.customClub).toBe("Acre");
+    expect(text).toContain("Updated: Rotary Club: Acre.");
+  });
+
   it("applies a correction to the same detail", async () => {
     const result = await turn(
       filled(),

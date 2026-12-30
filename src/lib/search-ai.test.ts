@@ -74,6 +74,17 @@ describe("understanding a query with AI", () => {
     expect(await interpret("somebody knowledgeable about blockchain")).toBeTruthy();
     expect(mocks.complete).not.toHaveBeenCalled();
   });
+  it("tries once more when the AI service is busy, but not after a refused key", async () => {
+    const busy = Object.assign(new Error("busy"), { status: 503 });
+    mocks.complete.mockRejectedValueOnce(busy).mockResolvedValue(reply(intent));
+    const interpret = await load();
+    const query = "somebody knowledgeable about blockchain";
+    expect((await interpret(query)).entities.skills).toEqual(["blockchain"]);
+    expect(mocks.complete).toHaveBeenCalledTimes(2);
+    mocks.complete.mockClear().mockRejectedValue(Object.assign(new Error("key"), { status: 401 }));
+    await interpret("somebody knowledgeable about beekeeping");
+    expect(mocks.complete).toHaveBeenCalledTimes(1);
+  });
   it("does not remember searches for a person", async () => {
     const person = { ...intent, searchType: "person", entities: { names: ["Zelda Q"] } };
     mocks.complete.mockResolvedValue(reply(person));
@@ -106,14 +117,15 @@ describe("understanding a query with AI", () => {
   it("falls back quietly and never logs the query", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.complete.mockResolvedValueOnce(reply("not json blockchainsecret"));
-    mocks.complete.mockRejectedValueOnce(new Error("blockchainsecret failed"));
+    mocks.complete.mockRejectedValue(new Error("blockchainsecret failed"));
     const interpret = await load();
     for (let i = 0; i < 2; i++) {
       expect((await interpret("blockchainsecret gurus")).searchTerms).toContain("blockchainsecret");
     }
     mocks.budget.mockRejectedValue(new Error("no budget"));
     await interpret("blockchainsecret gurus");
-    expect(mocks.complete).toHaveBeenCalledTimes(2);
+    // One unusable reply, then a failure that was tried once more.
+    expect(mocks.complete).toHaveBeenCalledTimes(3);
     expect(JSON.stringify(log.mock.calls)).not.toContain("blockchainsecret");
   });
 });

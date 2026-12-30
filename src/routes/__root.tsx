@@ -25,8 +25,12 @@ import { Toaster } from "@/components/ui/sonner";
 function NotFoundComponent() {
   return (
     <div className="container-app py-16">
-      <h1 className="text-2xl sm:text-3xl">הדף לא נמצא</h1>
-      <p className="mt-2">ייתכן שהקישור השתנה או שהפרופיל כבר לא ברשת.</p>
+      <h1 className="text-2xl sm:text-3xl" lang="he" dir="rtl">
+        הדף לא נמצא
+      </h1>
+      <p className="mt-2" lang="he" dir="rtl">
+        ייתכן שהקישור השתנה או שהפרופיל כבר לא ברשת.
+      </p>
       <p className="text-muted-foreground mt-4 text-sm" lang="en" dir="ltr">
         Page not found. The link may have changed, or the profile is no longer in the network.
       </p>

@@ -468,3 +468,10 @@ select.field {
     scroll-behavior: auto !important;
   }
 }
+
+/* Keeps the focused item clear of the menu at the bottom of small screens. */
+@media (max-width: 767px) {
+  html {
+    scroll-padding-bottom: 6rem;
+  }
+}

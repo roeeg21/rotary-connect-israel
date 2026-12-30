@@ -106,6 +106,11 @@ export function readSimpleAnswer(
     return undefined;
   }
   if (/^\d{1,3}$/.test(text)) {
+    // The greeting asks for the age, so a first message can be just that.
+    const isAge = Number(text) >= 18 && Number(text) <= 120;
+    if (!pending.length && isAge && !state.profile.age && !state.profile.dateOfBirth) {
+      return answer("profile.age", text);
+    }
     const agePaths = pending.filter((path) => /(?:^|\.)age$/.test(path));
     if (agePaths.length === 1) return answer(agePaths[0]!, text);
     if (only === "children" && Number(text) < MIN_CHILD_AGE) {

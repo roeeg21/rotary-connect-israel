@@ -146,6 +146,10 @@ describe("provider calls", () => {
     expect(recordAiUsage).toHaveBeenCalledWith(
       expect.objectContaining({ inputTokens: 10, outputTokens: 4 }),
     );
+    // Nothing besides the audio, because the model repeats such text when a recording is silent.
+    expect(geminiGenerate.mock.calls[0]![0]).toHaveLength(1);
+    geminiGenerate.mockResolvedValue(reply(JSON.stringify({ hasSpeech: false, text: "made up" })));
+    expect(await transcribeRecording(recording, "he")).toBe("");
     geminiGenerate.mockResolvedValue(reply(SECRET));
     await expect(transcribeRecording(recording, "he")).rejects.toMatchObject({
       code: "voice_failed",

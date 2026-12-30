@@ -37,10 +37,11 @@ export function errorResponse(error: unknown, context: string): Response {
 
 /** Logs what failed without the message, which can quote people's data or connection strings. */
 export function logError(context: string, error: unknown): void {
-  const details = error as { name?: string; code?: unknown } | undefined;
+  const details = error as { name?: string; code?: unknown; status?: unknown } | undefined;
   console.error(`[${context}]`, {
     error: details?.name ?? "UnknownError",
     ...(details?.code !== undefined && { code: String(details.code).slice(0, 60) }),
+    ...(typeof details?.status === "number" && { status: details.status }),
   });
 }
 

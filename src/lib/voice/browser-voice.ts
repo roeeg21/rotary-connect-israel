@@ -124,6 +124,30 @@ export function microphoneErrorReason(error: unknown): VoiceError {
   }
 }
 
+/** Below this loudness in every 50 ms piece there is no speech, only a quiet room. */
+const SPEECH_LEVEL = 0.004;
+
+export function isQuiet(samples: Float32Array, sampleRate: number): boolean {
+  const size = Math.max(1, Math.round(sampleRate / 20));
+  for (let start = 0; start < samples.length; start += size) {
+    const piece = samples.subarray(start, start + size);
+    const energy = piece.reduce((sum, sample) => sum + sample * sample, 0) / piece.length;
+    if (Math.sqrt(energy) > SPEECH_LEVEL) return false;
+  }
+  return true;
+}
+
+/** AI models invent words for silent recordings. When in doubt the recording counts as speech. */
+async function isSilent(recording: Blob): Promise<boolean> {
+  try {
+    const context = new OfflineAudioContext(1, 1, 16_000);
+    const audio = await context.decodeAudioData(await recording.arrayBuffer());
+    return isQuiet(audio.getChannelData(0), audio.sampleRate);
+  } catch {
+    return false;
+  }
+}
+
 export function startRecorder(handlers: RecorderHandlers): EngineHandle {
   let stream: MediaStream | undefined;
   let recorder: MediaRecorder | undefined;
@@ -156,7 +180,14 @@ export function startRecorder(handlers: RecorderHandlers): EngineHandle {
       };
       recorder.onstop = () => {
         stopTracks();
-        if (!cancelled) handlers.onRecorded(new Blob(parts, { type: mimeType }));
+        if (cancelled) return;
+        const recording = new Blob(parts, { type: mimeType });
+        if (typeof OfflineAudioContext === "undefined") return handlers.onRecorded(recording);
+        // An empty recording is reported as "nothing heard" without sending anything.
+        void isSilent(recording).then((silent) => {
+          if (!cancelled)
+            handlers.onRecorded(silent ? new Blob([], { type: mimeType }) : recording);
+        });
       };
       recorder.start();
       handlers.onStart();

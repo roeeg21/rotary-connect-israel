@@ -1,12 +1,36 @@
 /** Everything the registration chat says that is not a question from registration-interview.ts. */
 import type { ConversationState, QuickReply, ValueProblem } from "./conversation";
 import type { InterviewQuestion } from "./registration-interview";
+import { FIELD_LABELS } from "./registration-schema";
 
 /** The only things the AI may say about the service. */
 export const PRIVACY_FACTS =
   "Real profiles are visible only to signed-in people and only if the person allows it. Email, phone and family details each need a separate choice at the end. Date of birth, age and military details are never shown. Children under 28 are never saved. Required: first name, last name, email, age or birth date, Rotary club, year joined; everything else can be skipped. Any detail can be corrected in the chat or the details panel. A photo is optional. The account is created only after confirming the summary, the email code, a password and consent. Passwords and ID numbers are never needed in the chat. There is also a regular form.";
 
 const knownName = (state: ConversationState) => state.profile.firstName;
+
+/** Names every detail that replaced an earlier one, so a wrong correction is seen at once. */
+function corrections(before: ConversationState, after: ConversationState, language: "he" | "en") {
+  const old = before.memory?.facts ?? {};
+  return Object.entries(after.memory?.facts ?? {}).flatMap(([path, value]) => {
+    if (!old[path] || old[path] === value) return [];
+    const label =
+      path === "customClub"
+        ? FIELD_LABELS["clubId"]
+        : path.startsWith("profile.") && FIELD_LABELS[path.slice("profile.".length)];
+    return label ? [`${label[language]}: ${value}`] : [];
+  });
+}
+
+function acknowledge(before: ConversationState, after: ConversationState, language: "he" | "en") {
+  const he = language === "he";
+  if (!knownName(before) && knownName(after)) {
+    return he ? `נעים להכיר, ${knownName(after)}.` : `Nice to meet you, ${knownName(after)}.`;
+  }
+  const changed = corrections(before, after, language);
+  if (changed.length) return `${he ? "עדכנתי" : "Updated"}: ${changed.join(", ")}.`;
+  return he ? "רשמתי." : "Got it.";
+}
 
 export const phrases = {
   he: {
@@ -25,7 +49,7 @@ export const phrases = {
     checkSummary: "אלה הפרטים שאספנו. אפשר לתקן כל פרט, וכשהכול נכון לאשר.",
     confirmed: "הפרטים אושרו. נשאר לאמת את הדוא״ל ולבחור סיסמה.",
     acknowledge: (before: ConversationState, after: ConversationState) =>
-      !knownName(before) && knownName(after) ? `נעים להכיר, ${knownName(after)}.` : "רשמתי.",
+      acknowledge(before, after, "he"),
   },
   en: {
     redacted:
@@ -44,7 +68,7 @@ export const phrases = {
     checkSummary: "These are the details we collected. Correct anything you like, then confirm.",
     confirmed: "Your details are confirmed. Next, verify your email and choose a password.",
     acknowledge: (before: ConversationState, after: ConversationState) =>
-      !knownName(before) && knownName(after) ? `Nice to meet you, ${knownName(after)}.` : "Got it.",
+      acknowledge(before, after, "en"),
   },
 } as const;
 

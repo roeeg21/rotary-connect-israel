@@ -49,11 +49,12 @@ function isH3SwallowedErrorBody(body: string): boolean {
 const MAX_SERVER_FUNCTION_BYTES = 512_000;
 
 /**
- * Server functions read their whole body into memory before any of our checks run. The /api routes
- * set their own limits.
+ * Server functions read their whole body into memory before any of our checks run. Only the /api
+ * routes, which set their own limits, are exempt: the router also accepts encoded spellings of a
+ * path, such as /%5FserverFn, so naming the limited path would leave a way around.
  */
 async function limitBody(request: Request): Promise<Request> {
-  if (!request.body || !new URL(request.url).pathname.startsWith("/_serverFn")) return request;
+  if (!request.body || new URL(request.url).pathname.startsWith("/api/")) return request;
   const declared = request.headers.get("content-length");
   if (declared && Number(declared) <= MAX_SERVER_FUNCTION_BYTES) return request;
   // Too large, or no declared size: this throws once too much has really arrived.

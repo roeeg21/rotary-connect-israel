@@ -147,8 +147,13 @@ function RegisterPage() {
   });
 
   // Update form data helper
+  const [fieldError, setFieldError] = useState<FieldError | null>(null);
   const updateFormData = useCallback((updates: Partial<RegistrationData>) => {
     setFormData((prev) => ({ ...prev, ...updates }));
+    // A message disappears as soon as its field is changed.
+    const changed =
+      "customClub" in updates ? [...Object.keys(updates), "clubId"] : Object.keys(updates);
+    setFieldError((prev) => (prev && changed.includes(prev.field) ? null : prev));
   }, []);
 
   // Current step index
@@ -265,7 +270,6 @@ function RegisterPage() {
   }, [currentStepIndex, goToStep]);
 
   // Validation for current step: show the message at the field and move focus there
-  const [fieldError, setFieldError] = useState<FieldError | null>(null);
   const fail = useCallback((field: string, message: string) => {
     setFieldError({ field, message });
     document.getElementById(field)?.focus();
@@ -605,7 +609,7 @@ function PersonalStep({
             id="email"
             aria-invalid={fieldError?.field === "email"}
             type="email"
-            className={inputCls}
+            className={`${inputCls} rtl:text-right`}
             value={formData.email || ""}
             onChange={(e) => updateFormData({ email: e.target.value })}
             readOnly={emailLocked}
@@ -617,7 +621,7 @@ function PersonalStep({
         <Field label={tr("טלפון", "Phone")}>
           <input
             type="tel"
-            className={inputCls}
+            className={`${inputCls} rtl:text-right`}
             value={formData.phone || ""}
             onChange={(e) => updateFormData({ phone: e.target.value })}
             autoComplete="tel"
@@ -655,7 +659,9 @@ function PersonalStep({
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="WhatsApp">
           <input
-            className={inputCls}
+            type="tel"
+            dir="ltr"
+            className={`${inputCls} rtl:text-right`}
             value={formData.contactInfo?.whatsapp || ""}
             onChange={(e) =>
               updateFormData({
@@ -1653,7 +1659,10 @@ function ReviewStep({
       step: "rotary" as RegistrationStep,
       title: tr("חברות ברוטרי", "Rotary Membership"),
       items: [
-        { label: tr("מועדון", "Club"), value: formData.customClub || formData.clubId },
+        {
+          label: tr("מועדון", "Club"),
+          value: formData.customClub || clubs.find((c) => c.id === formData.clubId)?.[lang],
+        },
         { label: tr("שנת הצטרפות", "Join Year"), value: formData.joinYear },
         {
           label: tr("תפקידים", "Positions"),
@@ -1703,7 +1712,9 @@ function ReviewStep({
             { label: tr("יחידה", "Unit"), value: formData.military.unit },
             { label: tr("דרגה", "Rank"), value: formData.military.dischargeRank },
           ].filter((item) => item.value)
-        : [{ label: tr("שירות", "Service"), value: tr("לא שירת/ה", "Did not serve") }],
+        : formData.military?.framework === "none"
+          ? [{ label: tr("שירות", "Service"), value: tr("לא שירת/ה", "Did not serve") }]
+          : [],
     },
     {
       step: "interests" as RegistrationStep,

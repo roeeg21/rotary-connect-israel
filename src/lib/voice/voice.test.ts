@@ -280,6 +280,30 @@ describe("browser engines", () => {
     expect(events.onRecorded.mock.calls[0]![0]).toMatchObject({ type: "audio/mp4", size: 9 });
   });
 
+  it("does not send a silent recording", async () => {
+    for (const [level, size] of [
+      [0.001, 0],
+      [0.1, 9],
+    ] as const) {
+      const { allow } = stubMicrophone();
+      const samples = new Float32Array(16_000).fill(level);
+      vi.stubGlobal(
+        "OfflineAudioContext",
+        class {
+          decodeAudioData = async () => ({ sampleRate: 16_000, getChannelData: () => samples });
+        },
+      );
+      const events = handlers();
+      const engine = startRecorder(events);
+      allow();
+      await flush();
+      engine.stop();
+      await vi.waitFor(() => expect(events.onRecorded).toHaveBeenCalledOnce());
+      expect(events.onRecorded.mock.calls[0]![0].size).toBe(size);
+    }
+    vi.stubGlobal("OfflineAudioContext", undefined);
+  });
+
   it("turns the microphone off after cancel, also when permission comes later", async () => {
     const running = stubMicrophone();
     const events = handlers();
