@@ -13,4 +13,4 @@ keywords = ["mongodb"]
 # The invented password used by src/lib/accounts.integration.test.ts against a throwaway database.
 [[allowlists]]
 description = "Test fixture"
-regexes = ['''^Rimon-Kaful-71$''']
+regexes = ['''^Rimon-Kaful-71$''', '''^pass$''']

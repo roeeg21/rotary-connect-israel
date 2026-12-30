@@ -16,7 +16,7 @@ import { useRouter, Stack } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Send, RotateCcw, CheckCircle, Sparkles } from "lucide-react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { v4 as uuidv4 } from "uuid";
+import { randomUUID } from "expo-crypto";
 
 import { useAppStore } from "@/lib/store/app";
 import { isRTL } from "@/lib/i18n";
@@ -94,7 +94,7 @@ export default function ChatRegistrationScreen() {
 
       // Create new session
       const newState: ConversationState = {
-        sessionId: uuidv4(),
+        sessionId: randomUUID(),
         language,
         currentStage: "welcome",
         completedStages: [],
