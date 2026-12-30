@@ -4,8 +4,20 @@
  * Server-side only - API key must never be exposed to client
  */
 
-import { GoogleGenerativeAI, type GenerativeModel } from "@google/generative-ai";
+import {
+  GoogleGenerativeAI,
+  type GenerateContentResponse,
+  type GenerativeModel,
+} from "@google/generative-ai";
 import { z } from "zod/v4";
+import {
+  InvalidAiReplyError,
+  maxRetries as retryLimit,
+  requestTimeoutMs,
+  type AiTokenUsage,
+  type JsonCompletion,
+  type JsonRequest,
+} from "./ai-client.server";
 import { CONVERSATION_QUALITY_RULES, withConversationQualityRules } from "./conversation-quality";
 
 // Environment configuration
@@ -13,8 +25,9 @@ const GEMINI_API_KEY = process.env["GEMINI_API_KEY"];
 const GEMINI_MODEL = process.env["GEMINI_MODEL"] || "gemini-3.5-flash-lite";
 const GEMINI_SEARCH_MODEL = process.env["GEMINI_SEARCH_MODEL"] || "gemini-3.5-flash-lite";
 
-// Retry configuration
-const MAX_RETRIES = 3;
+/** Used only when the normal model returns something unusable. */
+export const GEMINI_FALLBACK_MODEL = process.env["GEMINI_FALLBACK_MODEL"]?.trim() || undefined;
+
 const RETRY_DELAY_MS = 1000;
 
 // Singleton client instance
@@ -73,7 +86,7 @@ function isRetryableError(error: unknown): boolean {
  */
 async function withRetry<T>(
   fn: () => Promise<T>,
-  maxRetries: number = MAX_RETRIES,
+  maxRetries: number = retryLimit(),
   delayMs: number = RETRY_DELAY_MS,
 ): Promise<T> {
   let lastError: unknown;
@@ -84,9 +97,6 @@ async function withRetry<T>(
       lastError = error;
       if (attempt < maxRetries && isRetryableError(error)) {
         const backoffDelay = delayMs * Math.pow(2, attempt); // Exponential backoff
-        console.warn(
-          `Gemini API error (attempt ${attempt + 1}/${maxRetries + 1}), retrying in ${backoffDelay}ms...`,
-        );
         await sleep(backoffDelay);
       } else {
         throw error;
@@ -112,6 +122,36 @@ export interface GeminiOptions {
   maxTokens?: number;
   temperature?: number;
   systemPrompt?: string;
+  onUsage?: (usage: AiTokenUsage) => void;
+}
+
+function usageOf(response: GenerateContentResponse, model: string): AiTokenUsage {
+  return {
+    provider: "gemini",
+    model,
+    inputTokens: response.usageMetadata?.promptTokenCount ?? 0,
+    outputTokens: response.usageMetadata?.candidatesTokenCount ?? 0,
+  };
+}
+
+/** The compact request used by registration turns. The caller validates the returned text. */
+export async function completeJson(request: JsonRequest): Promise<JsonCompletion> {
+  return withRetry(async () => {
+    const model = getClient().getGenerativeModel(
+      {
+        model: request.model,
+        systemInstruction: request.system,
+        generationConfig: {
+          maxOutputTokens: request.maxTokens,
+          temperature: 0,
+          responseMimeType: "application/json",
+        },
+      },
+      { timeout: requestTimeoutMs() },
+    );
+    const { response } = await model.generateContent(request.input);
+    return { text: response.text(), usage: usageOf(response, request.model) };
+  });
 }
 
 /**
@@ -129,7 +169,7 @@ function getModel(options: GeminiOptions = {}): GenerativeModel {
   if (options.systemPrompt) {
     config.systemInstruction = options.systemPrompt;
   }
-  return client.getGenerativeModel(config);
+  return client.getGenerativeModel(config, { timeout: requestTimeoutMs() });
 }
 
 /**
@@ -152,12 +192,12 @@ export async function sendMessage(
       history.unshift({ role: "user", parts: [{ text: "Begin the conversation." }] });
     }
 
-    const lastMessage = messages[messages.length - 1];
+    const lastMessage = messages.at(-1)?.content ?? "";
 
     const chat = model.startChat({ history });
-    const result = await chat.sendMessage(lastMessage.content);
+    const result = await chat.sendMessage(lastMessage);
     const response = result.response;
-
+    options.onUsage?.(usageOf(response, options.model || GEMINI_MODEL));
     return response.text();
   });
 }
@@ -208,7 +248,7 @@ CRITICAL RULES FOR THE "updates" FIELD:
       history.unshift({ role: "user", parts: [{ text: "Begin the conversation." }] });
     }
 
-    const lastMessage = messages[messages.length - 1];
+    const lastMessage = messages.at(-1)?.content ?? "";
 
     const client = getClient();
     const modelConfig: Parameters<typeof client.getGenerativeModel>[0] = {
@@ -225,33 +265,24 @@ CRITICAL RULES FOR THE "updates" FIELD:
           : never,
       },
     };
-    const modelWithJson = client.getGenerativeModel(modelConfig);
+    const modelWithJson = client.getGenerativeModel(modelConfig, {
+      timeout: requestTimeoutMs(),
+    });
 
     const chat = modelWithJson.startChat({ history });
-    const result = await chat.sendMessage(lastMessage.content);
-    const responseText = result.response.text();
+    const result = await chat.sendMessage(lastMessage);
+    options.onUsage?.(usageOf(result.response, options.model || GEMINI_MODEL));
 
-    // Parse and validate with Zod
     let parsed: unknown;
     try {
-      parsed = JSON.parse(responseText);
-    } catch (jsonError) {
-      console.error("Failed to parse Gemini response as JSON:", responseText);
-      throw new Error(`Invalid JSON from Gemini: ${jsonError}`);
+      parsed = JSON.parse(result.response.text());
+    } catch {
+      throw new InvalidAiReplyError("Gemini returned invalid JSON");
     }
-
-    try {
-      // Fix Gemini's tendency to return malformed updates
-      const fixed = fixRegistrationPatches(parsed);
-      return schema.parse(fixed);
-    } catch (validationError) {
-      // Log both the original and fixed versions for debugging
-      console.error("Failed to parse Gemini response:", JSON.stringify(parsed, null, 2));
-      console.error("After fix attempt:", JSON.stringify(fixRegistrationPatches(parsed), null, 2));
-      throw new Error(
-        `Failed to parse Gemini response as JSON: ${JSON.stringify(validationError)}`,
-      );
-    }
+    // Gemini sometimes returns malformed update lists, so repair them before validating.
+    const checked = schema.safeParse(fixRegistrationPatches(parsed));
+    if (!checked.success) throw new InvalidAiReplyError("Gemini returned an unexpected shape");
+    return checked.data;
   });
 }
 
@@ -361,7 +392,7 @@ function tryParsePathValue(item: string): { path: string; value: string } | null
   if (colonMatch) {
     const path = colonMatch[1];
     const value = colonMatch[2];
-    if (isKnownPath(path)) {
+    if (path && value && isKnownPath(path)) {
       return { path, value };
     }
   }
@@ -546,8 +577,10 @@ export async function interpretSearchQuery<T extends AnyZodSchema>(
   query: string,
   schema: T,
   systemPrompt: string,
+  onUsage?: (usage: AiTokenUsage) => void,
 ): Promise<z.infer<T>> {
   return sendMessageWithSchema([{ role: "user", content: query }], schema, {
+    ...(onUsage && { onUsage }),
     model: GEMINI_SEARCH_MODEL,
     systemPrompt,
     maxTokens: 1024,

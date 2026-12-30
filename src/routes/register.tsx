@@ -1,27 +1,49 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  Eye,
-  EyeOff,
-  Globe,
-  Lock,
-  RotateCcw,
-  User,
-} from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Globe, RotateCcw, Volume2, VolumeX } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
 
 import { Logo } from "@/components/brand/RotaryMark";
-import { ChatContainer, ProgressIndicator } from "@/components/chat";
+import {
+  ChatContainer,
+  ChatInput,
+  DetailsList,
+  ProgressIndicator,
+  ReviewCard,
+  type ChatInputHandle,
+} from "@/components/chat";
+import { FinishRegistration } from "@/components/registration/FinishRegistration";
+import { PhotoPicker } from "@/components/registration/PhotoPicker";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useAppState } from "@/lib/app-state";
+import { discardSession, editDetail, processMessage, resumeSession } from "@/lib/chat.functions";
+import { messageText } from "@/lib/conversation";
+import type { ConversationStateInput } from "@/lib/conversation-validation";
 import { useI18n } from "@/lib/i18n";
-import { useConversation } from "@/lib/useConversation";
-import { processMessage, completeRegistration } from "@/lib/chat.functions";
-import { createDraft, updateDraft, switchRegistrationMethod } from "@/lib/registration.functions";
-import type { ConversationState } from "@/lib/conversation";
+import { createDraft } from "@/lib/registration.functions";
+import { registrationProgress } from "@/lib/registration-details";
+import { chatToRegistrationData } from "@/lib/registration-mapping";
+import { useMediaQuery } from "@/lib/use-media-query";
+import { useConversation, type ConversationServices } from "@/lib/useConversation";
+import { useSpokenReplies } from "@/lib/useSpokenReplies";
 
 export const Route = createFileRoute("/register")({
   head: () => ({
@@ -42,323 +64,173 @@ export const Route = createFileRoute("/register")({
   component: RegisterChatPage,
 });
 
+const sendErrors: Record<string, [he: string, en: string]> = {
+  rate_limited: [
+    "נשלחו הרבה הודעות בזמן קצר. כדאי לחכות כמה דקות ולנסות שוב.",
+    "Many messages were sent in a short time. Please wait a few minutes and try again.",
+  ],
+  network: [
+    "ההודעה לא נשלחה. בדקו את החיבור לאינטרנט ונסו שוב.",
+    "The message was not sent. Check your connection and try again.",
+  ],
+};
+const otherSendError: [string, string] = [
+  "ההודעה לא נשלחה. הטקסט נשמר, ואפשר לנסות שוב.",
+  "The message was not sent. Your text is kept, so you can try again.",
+];
+
 function RegisterChatPage() {
   const navigate = useNavigate();
   const { signIn } = useAppState();
   const { lang, dir, toggleLang } = useI18n();
-  const processMessageFn = useServerFn(processMessage);
-  const completeRegistrationFn = useServerFn(completeRegistration);
-  const createDraftFn = useServerFn(createDraft);
-  const switchMethodFn = useServerFn(switchRegistrationMethod);
   const isRTL = lang === "he";
+  const tr = (he: string, en: string) => (isRTL ? he : en);
+  const isWide = useMediaQuery("(min-width: 1024px)");
 
-  // Password setup state
-  const [showPasswordSetup, setShowPasswordSetup] = useState(false);
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [passwordError, setPasswordError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [completedState, setCompletedState] = useState<ConversationState | null>(null);
-
-  // Handle registration completion - show password setup screen
-  const handleComplete = useCallback(async (state: ConversationState) => {
-    setCompletedState(state);
-    setShowPasswordSetup(true);
-  }, []);
-
-  // Handle password submission
-  const handlePasswordSubmit = useCallback(
-    async (e: React.FormEvent) => {
-      e.preventDefault();
-      setPasswordError(null);
-
-      // Validate password
-      if (password.length < 6) {
-        setPasswordError(
-          lang === "he"
-            ? "הסיסמה חייבת להכיל לפחות 6 תווים"
-            : "Password must be at least 6 characters",
-        );
-        return;
-      }
-
-      if (password !== confirmPassword) {
-        setPasswordError(lang === "he" ? "הסיסמאות אינן תואמות" : "Passwords do not match");
-        return;
-      }
-
-      if (!completedState) return;
-
-      setIsSubmitting(true);
-
-      try {
-        // Complete registration on server
-        const result = await completeRegistrationFn({
-          data: { state: completedState },
-        });
-        if (!result.success) throw new Error("Registration could not be saved");
-        sessionStorage.removeItem("rotary-chat-session");
-
-        // Sign in the user with collected data
-        signIn({
-          firstName: completedState.profile.firstName || "",
-          lastName: completedState.profile.lastName || "",
-          email: completedState.profile.email || "",
-          club: completedState.clubId || completedState.customClub || "",
-          onboarded: true,
-        });
-
-        // Navigate to profile page
-        await navigate({ to: "/me" });
-      } catch (error) {
-        console.error("Registration completion failed:", error);
-        setPasswordError(
-          lang === "he" ? "אירעה שגיאה. נסה שוב." : "An error occurred. Please try again.",
-        );
-      } finally {
-        setIsSubmitting(false);
-      }
-    },
-    [password, confirmPassword, completedState, completeRegistrationFn, signIn, navigate, lang],
+  const processMessageFn = useServerFn(processMessage);
+  const editDetailFn = useServerFn(editDetail);
+  const resumeSessionFn = useServerFn(resumeSession);
+  const discardSessionFn = useServerFn(discardSession);
+  const createDraftFn = useServerFn(createDraft);
+  const services = useMemo<ConversationServices>(
+    () => ({
+      send: (message, state) =>
+        processMessageFn({ data: { message, state: state as ConversationStateInput } }),
+      edit: (path, value, state) =>
+        editDetailFn({ data: { path, value, state: state as ConversationStateInput } }),
+      resume: () => resumeSessionFn(),
+      discard: (sessionId) => discardSessionFn({ data: { sessionId } }),
+    }),
+    [processMessageFn, editDetailFn, resumeSessionFn, discardSessionFn],
   );
 
-  // Send message function that calls the server with full conversation history
-  const sendMessageToServer = useCallback(
-    async (
-      message: string,
-      state: ConversationState,
-      conversationHistory?: import("@/lib/conversation").ChatMessage[],
-    ) => {
-      const response = await processMessageFn({
-        data: {
-          message,
-          state,
-          ...(conversationHistory
-            ? {
-                conversationHistory: conversationHistory.map((m) => ({
-                  id: m.id,
-                  role: m.role,
-                  content: m.content,
-                  timestamp: m.timestamp,
-                })),
-              }
-            : {}),
-        },
-      });
-      return response;
-    },
-    [processMessageFn],
-  );
-
-  // Initialize conversation
-  const {
-    state,
-    messages,
-    quickReplies,
-    isLoading,
-    progress,
-    sendMessage,
-    handleQuickReply,
-    setLanguage,
-    reset,
-  } = useConversation({
+  const spoken = useSpokenReplies(lang);
+  const [isFinishing, setIsFinishing] = useState(false);
+  const chat = useConversation({
     language: lang,
-    onComplete: handleComplete,
-    // Enable AI-powered conversation with server function
-    sendMessageFn: sendMessageToServer,
+    services,
+    onConfirmed: () => setIsFinishing(true),
+    onReply: (message) => {
+      if (spoken.enabled) spoken.speak(messageText(message));
+    },
   });
+  const { state } = chat;
 
-  useEffect(() => {
-    if (!showPasswordSetup && state.currentStage === "completed" && state.status === "review") {
-      void handleComplete(state);
-    }
-  }, [state, handleComplete, showPasswordSetup]);
+  const inputRef = useRef<ChatInputHandle>(null);
+  const focusInputAfterClose = useRef(false);
+  const [question, setQuestion] = useState<{ path: string; text: string }>();
+  const [isDetailsOpen, setIsDetailsOpen] = useState(false);
+  const [editPath, setEditPath] = useState<string>();
+  const [isPhotoOpen, setIsPhotoOpen] = useState(false);
+  const [hasPhoto, setHasPhoto] = useState(false);
+  const [isResetOpen, setIsResetOpen] = useState(false);
+  const [isSwitching, setIsSwitching] = useState(false);
+  const [switchFailed, setSwitchFailed] = useState(false);
 
-  // Switch interview language while preserving information already collected.
-  const prevLangRef = useRef(lang);
-  useEffect(() => {
-    if (prevLangRef.current !== lang) {
-      prevLangRef.current = lang;
-      setLanguage(lang);
-    }
-  }, [lang, setLanguage]);
+  const isReview = state.currentStage === "review" || state.currentStage === "completed";
 
-  // Translation helper
-  const tr = useMemo(() => (he: string, en: string) => (lang === "he" ? he : en), [lang]);
+  const send = (text: string) => {
+    spoken.stop();
+    void chat.send(text, question?.path);
+    setQuestion(undefined);
+  };
+  const answerQuestion = (path: string, text: string) => {
+    setQuestion({ path, text });
+    if (isDetailsOpen) {
+      focusInputAfterClose.current = true;
+      setIsDetailsOpen(false);
+    } else inputRef.current?.focus();
+  };
 
-  // Show password setup screen when registration chat is complete
-  if (showPasswordSetup && completedState) {
+  const openForm = async () => {
+    setIsSwitching(true);
+    setSwitchFailed(false);
+    const result = await createDraftFn({
+      data: { method: "form", initialData: chatToRegistrationData(state) },
+    }).catch(() => undefined);
+    setIsSwitching(false);
+    // Only the draft's id goes into the address; the details stay on the server.
+    if (result?.ok) {
+      await navigate({ to: "/register-form", search: { draftId: result.data.id } });
+    } else setSwitchFailed(true);
+  };
+
+  const details = {
+    state,
+    onEdit: chat.edit,
+    onAnswer: answerQuestion,
+    disabled: chat.isLoading,
+    initialPath: editPath,
+  };
+  const detailsTitle = tr("הפרטים שלי", "My details");
+  const pageStyle = {
+    paddingTop: "env(safe-area-inset-top)",
+    paddingBottom: "env(safe-area-inset-bottom)",
+  };
+
+  if (isFinishing) {
+    const data = chatToRegistrationData(state);
+    const backToDetails = (path?: string) => {
+      setEditPath(path);
+      setIsFinishing(false);
+    };
     return (
       <div
         className="fixed inset-0 flex flex-col overflow-hidden bg-background"
         dir={dir}
-        style={{
-          paddingTop: "env(safe-area-inset-top)",
-          paddingBottom: "env(safe-area-inset-bottom)",
-        }}
+        style={pageStyle}
       >
-        {/* Header */}
-        <header className="shrink-0 bg-navy text-white">
-          <div className="mx-auto flex h-14 max-w-3xl items-center justify-center px-4">
-            <div className="flex items-center gap-2 sm:gap-3">
-              <Logo />
-              <span className="font-heading text-sm font-semibold">
-                {tr("סיום ההרשמה", "Complete Registration")}
-              </span>
-            </div>
+        <header className="shrink-0 bg-navy text-white [&_:focus-visible]:outline-white [&_button:hover]:bg-white/10 [&_button:hover]:text-white">
+          <div className="mx-auto flex h-14 max-w-3xl items-center justify-between px-4">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => backToDetails()}
+              aria-label={tr("חזרה לפרטים", "Back to details")}
+            >
+              {isRTL ? <ArrowRight className="size-5" /> : <ArrowLeft className="size-5" />}
+            </Button>
+            <Logo />
+            <span className="size-11" aria-hidden />
           </div>
         </header>
-
-        {/* Password Setup Form */}
-        <div className="flex flex-1 items-center justify-center p-4">
-          <div className="w-full max-w-md">
-            {/* Welcome Message */}
-            <div className="mb-8">
-              <h1 className="text-2xl font-bold text-foreground">
-                {tr(
-                  `ברוכים הבאים, ${completedState.profile.firstName}!`,
-                  `Welcome, ${completedState.profile.firstName}!`,
-                )}
-              </h1>
-              <p className="mt-2 text-muted-foreground">
-                {tr("נשאר רק לבחור סיסמה לחשבון", "All that is left is to choose a password")}
-              </p>
-            </div>
-
-            {/* Password Form */}
-            <form onSubmit={handlePasswordSubmit} className="space-y-4">
-              {/* Password Field */}
-              <div>
-                <label
-                  htmlFor="password"
-                  className="mb-1.5 block text-sm font-medium text-foreground"
-                >
-                  {tr("סיסמה", "Password")}
-                </label>
-                <div className="relative">
-                  <Lock className="absolute start-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" />
-                  <input
-                    id="password"
-                    type={showPassword ? "text" : "password"}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder={tr("לפחות 6 תווים", "At least 6 characters")}
-                    className="field h-12 pe-12 ps-11"
-                    required
-                    minLength={6}
-                    autoComplete="new-password"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="btn-icon absolute end-0 top-1/2 -translate-y-1/2"
-                    aria-label={tr("הצגת הסיסמה", "Show password")}
-                    aria-pressed={showPassword}
-                  >
-                    {showPassword ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
-                  </button>
-                </div>
-              </div>
-
-              {/* Confirm Password Field */}
-              <div>
-                <label
-                  htmlFor="confirmPassword"
-                  className="mb-1.5 block text-sm font-medium text-foreground"
-                >
-                  {tr("אימות סיסמה", "Confirm Password")}
-                </label>
-                <div className="relative">
-                  <Lock className="absolute start-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" />
-                  <input
-                    id="confirmPassword"
-                    type={showPassword ? "text" : "password"}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder={tr("הקלידו שוב את הסיסמה", "Enter password again")}
-                    className="field h-12 ps-11"
-                    required
-                    minLength={6}
-                    autoComplete="new-password"
-                  />
-                </div>
-              </div>
-
-              {/* Error Message */}
-              {passwordError && (
-                <p role="alert" className="text-sm font-medium text-destructive">
-                  {passwordError}
-                </p>
+        <main className="min-h-0 flex-1 overflow-y-auto">
+          <div className="container-narrow py-8">
+            <h1 className="text-2xl font-semibold">
+              {tr(
+                `כמעט סיימנו, ${state.profile.firstName ?? ""}`,
+                `Almost done, ${state.profile.firstName ?? ""}`,
               )}
-
-              {/* Submit Button */}
-              <Button type="submit" disabled={isSubmitting} className="h-12 w-full text-base">
-                {isSubmitting ? (
-                  <span className="flex items-center gap-2">
-                    <span className="size-4 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent" />
-                    {tr("מסיים...", "Finishing...")}
-                  </span>
-                ) : (
-                  <span className="flex items-center gap-2">
-                    <User className="size-5" />
-                    {tr("יצירת חשבון", "Create account")}
-                  </span>
-                )}
-              </Button>
-            </form>
-
-            {/* Profile Summary */}
-            <div className="mt-8 sheet-surface p-4">
-              <h3 className="mb-3 text-sm font-semibold text-muted-foreground">
-                {tr("פרטי החשבון שלך", "Your Account Details")}
-              </h3>
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">{tr("שם", "Name")}</span>
-                  <span className="font-medium">
-                    {completedState.profile.firstName} {completedState.profile.lastName}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">{tr("אימייל", "Email")}</span>
-                  <span className="font-medium">{completedState.profile.email}</span>
-                </div>
-                {completedState.profile.profession && (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">{tr("מקצוע", "Profession")}</span>
-                    <span className="font-medium">{completedState.profile.profession}</span>
-                  </div>
-                )}
-                {(completedState.clubId || completedState.customClub) && (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">{tr("מועדון", "Club")}</span>
-                    <span className="font-medium">
-                      {completedState.customClub || completedState.clubId}
-                    </span>
-                  </div>
-                )}
-              </div>
+            </h1>
+            <div className="mt-6">
+              <FinishRegistration
+                language={lang}
+                email={state.profile.email ?? ""}
+                source={{ type: "chat", sessionId: state.sessionId }}
+                hasFamily={!!data.spouse || !!data.children?.length}
+                onEditEmail={() => backToDetails("profile.email")}
+                onDone={(account) => {
+                  chat.clear();
+                  signIn({ ...account });
+                  void navigate({ to: "/me" });
+                }}
+              />
             </div>
           </div>
-        </div>
+        </main>
       </div>
     );
   }
 
+  const error = chat.error && (sendErrors[chat.error] ?? otherSendError);
   return (
     <div
       className="fixed inset-0 flex flex-col overflow-hidden bg-background"
       dir={dir}
-      style={{
-        paddingTop: "env(safe-area-inset-top)",
-        paddingBottom: "env(safe-area-inset-bottom)",
-      }}
+      style={pageStyle}
     >
-      {/* Header - fixed at top */}
-      <header className="shrink-0 bg-navy text-white [&_button:hover]:bg-white/10 [&_button:hover]:text-white [&_:focus-visible]:outline-white">
-        <div className="mx-auto flex h-14 max-w-3xl items-center justify-between px-4">
-          {/* Back button */}
+      <header className="shrink-0 bg-navy text-white [&_:focus-visible]:outline-white [&_button:hover]:bg-white/10 [&_button:hover]:text-white">
+        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4">
           <Button
             variant="ghost"
             size="icon"
@@ -367,16 +239,22 @@ function RegisterChatPage() {
           >
             {isRTL ? <ArrowRight className="size-5" /> : <ArrowLeft className="size-5" />}
           </Button>
-
-          {/* Logo and title */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center">
             <Logo />
             <h1 className="sr-only">{tr("הרשמה בשיחה", "Register by chat")}</h1>
           </div>
-
-          {/* Actions */}
-          <div className="flex items-center gap-1">
-            {/* Language toggle */}
+          <div className="flex items-center">
+            {spoken.supported && (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={spoken.toggle}
+                aria-pressed={spoken.enabled}
+                aria-label={tr("הקראת התשובות", "Read replies aloud")}
+              >
+                {spoken.enabled ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="icon"
@@ -385,12 +263,10 @@ function RegisterChatPage() {
             >
               <Globe className="size-5" />
             </Button>
-
-            {/* Reset conversation */}
             <Button
               variant="ghost"
               size="icon"
-              onClick={reset}
+              onClick={() => setIsResetOpen(true)}
               aria-label={tr("התחלה מחדש", "Start over")}
             >
               <RotateCcw className="size-5" />
@@ -399,145 +275,164 @@ function RegisterChatPage() {
         </div>
       </header>
 
-      {/* Progress indicator - fixed below header */}
       <div className="shrink-0">
         <ProgressIndicator
-          currentStage={showPasswordSetup ? "completed" : state.currentStage}
-          progress={showPasswordSetup ? 100 : progress}
+          progress={registrationProgress(state)}
           isRTL={isRTL}
+          onOpenDetails={isWide || isReview ? undefined : () => setIsDetailsOpen(true)}
         />
       </div>
 
-      {/* Chat container - fills remaining space, only messages scroll */}
-      <div className="min-h-0 flex-1">
-        <div className="mx-auto h-full max-w-3xl">
-          <ChatContainer
-            messages={messages}
-            quickReplies={quickReplies}
-            onSendMessage={sendMessage}
-            onQuickReplySelect={handleQuickReply}
-            isLoading={isLoading}
-            isRTL={isRTL}
-            className="h-full"
-          />
-        </div>
-      </div>
-
-      {/* Alternative registration link - fixed at bottom */}
-      <div className="shrink-0 border-t border-border bg-surface text-center">
-        <p className="text-sm text-muted-foreground">
-          <button
-            onClick={async () => {
-              // Use draft system to preserve data when switching methods
-              try {
-                let draftId = state.draftId;
-
-                // If we already have a draft, switch its method
-                if (draftId) {
-                  await switchMethodFn({ data: { id: draftId, newMethod: "form" } });
-                } else if (state.profile.email) {
-                  // Create a new draft with collected data
-                  const draft = await createDraftFn({
-                    data: {
-                      method: "form",
-                      email: state.profile.email,
-                      sessionId: state.sessionId,
-                      initialData: {
-                        firstName: state.profile.firstName,
-                        lastName: state.profile.lastName,
-                        email: state.profile.email,
-                        phone: state.contactInfo?.phone || state.profile.phone,
-                        city: state.profile.city,
-                        clubId: state.clubId,
-                        customClub: state.customClub,
-                        joinYear: state.joinYear,
-                        currentEmployment:
-                          state.profile.workplace || state.profile.profession
-                            ? {
-                                employer: state.profile.workplace,
-                                role: state.profile.profession || state.profile.jobTitle,
-                                industry: state.profile.industry,
-                              }
-                            : undefined,
-                        dateOfBirth: state.profile.dateOfBirth,
-                        age: state.profile.age,
-                        hasHigherEducation: state.profile.hasHigherEducation,
-                        educationHistory: state.profile.educationHistory?.map((edu) => ({
-                          level: edu.degree as any,
-                          fieldOfStudy: edu.fieldOfStudy,
-                          institution: edu.institution,
-                          graduationYear: edu.graduationYear,
-                        })),
-                        military:
-                          state.profile.military ||
-                          (state.profile.militaryService !== undefined
-                            ? {
-                                served: state.profile.militaryService,
-                                framework: state.profile.militaryService ? "idf" : "none",
-                                dischargeRank: state.profile.militaryDischargeRank,
-                              }
-                            : undefined),
-                        hasSpouse: state.hasSpouse,
-                        spouse: state.spouse
-                          ? {
-                              firstName: state.spouse.firstName,
-                              lastName: state.spouse.lastName,
-                              profession: state.spouse.profession,
-                            }
-                          : undefined,
-                        hasChildren: state.hasChildren,
-                        hasEligibleChildren: state.hasEligibleChildren,
-                        children: state.children.map((child) => ({
-                          firstName: child.name,
-                          birthYear: child.dateOfBirth?.slice(0, 4),
-                          age: child.age,
-                          profession: child.profession,
-                        })),
-                        interests: {
-                          hobbies: state.profile.hobbies,
-                          expertise: state.profile.expertise,
-                          categories: state.profile.interestCategories,
-                        },
-                        rotaryPositions: state.rotaryPositions,
-                        registrationMethod: "form",
-                      },
-                    },
-                  });
-                  draftId = draft.id;
-                }
-
-                // Navigate to form with draft ID
-                const params = new URLSearchParams();
-                if (draftId) params.set("draftId", draftId);
-                if (state.profile.firstName) params.set("firstName", state.profile.firstName);
-                if (state.profile.lastName) params.set("lastName", state.profile.lastName);
-                if (state.profile.email) params.set("email", state.profile.email);
-
-                const queryString = params.toString();
-                navigate({ to: `/register-form${queryString ? `?${queryString}` : ""}` });
-              } catch (error) {
-                console.error("Failed to switch registration method:", error);
-                // Fallback to simple param-based transfer
-                const params = new URLSearchParams();
-                if (state.profile.firstName) params.set("firstName", state.profile.firstName);
-                if (state.profile.lastName) params.set("lastName", state.profile.lastName);
-                if (state.profile.email) params.set("email", state.profile.email);
-                if (state.contactInfo?.phone) params.set("phone", state.contactInfo.phone);
-                if (state.profile.city) params.set("city", state.profile.city);
-                if (state.profile.profession) params.set("profession", state.profile.profession);
-                if (state.profile.workplace) params.set("workplace", state.profile.workplace);
-                if (state.clubId) params.set("club", state.clubId);
-
-                const queryString = params.toString();
-                navigate({ to: `/register-form${queryString ? `?${queryString}` : ""}` });
+      <main className="mx-auto flex min-h-0 w-full max-w-5xl flex-1">
+        <div className="min-w-0 flex-1">
+          {chat.restoreFailed ? (
+            <div role="alert" className="flex flex-col items-start gap-3 p-6">
+              <p>
+                {tr(
+                  "לא הצלחנו לטעון את ההרשמה ששמרתם. הפרטים לא נמחקו.",
+                  "We could not load your saved registration. Your details were not deleted.",
+                )}
+              </p>
+              <button type="button" className="btn btn-primary" onClick={() => void chat.restore()}>
+                {tr("ניסיון נוסף", "Try again")}
+              </button>
+            </div>
+          ) : (
+            <ChatContainer
+              messages={chat.messages}
+              quickReplies={isReview ? [] : chat.quickReplies}
+              onQuickReplySelect={(reply) => send(reply.value)}
+              isLoading={chat.isLoading || chat.isRestoring}
+              isRTL={isRTL}
+              footer={
+                <>
+                  {error && (
+                    <div
+                      role="alert"
+                      className="flex flex-wrap items-center gap-x-4 border-t border-border bg-card px-4 py-1 text-sm"
+                    >
+                      <p className="me-auto font-medium text-destructive">{error[isRTL ? 0 : 1]}</p>
+                      <button type="button" className="text-link" onClick={chat.retry}>
+                        {tr("שליחה חוזרת", "Send again")}
+                      </button>
+                    </div>
+                  )}
+                  <ChatInput
+                    ref={inputRef}
+                    value={chat.draft}
+                    onChange={chat.setDraft}
+                    onSend={() => send(chat.draft)}
+                    disabled={chat.isRestoring}
+                    isLoading={chat.isLoading}
+                    isRTL={isRTL}
+                    question={question?.text}
+                    onClearQuestion={() => setQuestion(undefined)}
+                    onAddPhoto={() => setIsPhotoOpen(true)}
+                  />
+                </>
               }
-            }}
-            className="text-link"
+            >
+              {isReview && (
+                <ReviewCard
+                  key={editPath}
+                  {...details}
+                  hasPhoto={hasPhoto}
+                  onAddPhoto={() => setIsPhotoOpen(true)}
+                  onConfirm={() => send(tr("אישור הפרטים", "Confirm"))}
+                />
+              )}
+            </ChatContainer>
+          )}
+        </div>
+        {isWide && !isReview && (
+          <aside
+            aria-label={detailsTitle}
+            className="relative w-80 shrink-0 overflow-y-auto border-s border-border bg-card p-5"
           >
-            {tr("להרשמה בטופס במקום בשיחה", "Register with the form instead")}
-          </button>
-        </p>
+            <h2 className="mb-4 text-base font-semibold">{detailsTitle}</h2>
+            <DetailsList {...details} />
+          </aside>
+        )}
+      </main>
+
+      <div className="shrink-0 border-t border-border bg-surface text-center text-sm">
+        {switchFailed && (
+          <p role="alert" className="pt-2 font-medium text-destructive">
+            {tr("לא הצלחנו לעבור לטופס. נסו שוב.", "We could not open the form. Please try again.")}
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={() => void openForm()}
+          disabled={isSwitching || chat.isLoading}
+          className="text-link disabled:opacity-50"
+        >
+          {tr("להרשמה בטופס במקום בשיחה", "Register with the form instead")}
+        </button>
       </div>
+
+      <Sheet open={isDetailsOpen} onOpenChange={setIsDetailsOpen}>
+        <SheetContent
+          side="bottom"
+          dir={dir}
+          aria-describedby={undefined}
+          className="max-h-[85dvh] overflow-y-auto rounded-t-lg p-5"
+          onCloseAutoFocus={(event) => {
+            if (!focusInputAfterClose.current) return;
+            focusInputAfterClose.current = false;
+            event.preventDefault();
+            inputRef.current?.focus();
+          }}
+        >
+          <SheetHeader className="mb-4 pe-10">
+            <SheetTitle>{detailsTitle}</SheetTitle>
+          </SheetHeader>
+          <DetailsList {...details} />
+        </SheetContent>
+      </Sheet>
+
+      <Dialog open={isPhotoOpen} onOpenChange={setIsPhotoOpen}>
+        <DialogContent dir={dir} className="max-h-[90dvh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{tr("תמונת פרופיל", "Profile photo")}</DialogTitle>
+            <DialogDescription>
+              {tr(
+                "התמונה אינה חובה, ואפשר להחליף אותה בהמשך.",
+                "Optional, and easy to change later.",
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <PhotoPicker language={lang} onChange={(photoUrl) => setHasPhoto(!!photoUrl)} />
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={isResetOpen} onOpenChange={setIsResetOpen}>
+        <AlertDialogContent dir={dir}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{tr("להתחיל מחדש?", "Start over?")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {tr(
+                "השיחה והפרטים שמסרתם יימחקו, ואי אפשר לשחזר אותם.",
+                "This deletes the chat and the details you gave. It cannot be undone.",
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{tr("ביטול", "Cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                spoken.stop();
+                setQuestion(undefined);
+                setEditPath(undefined);
+                setSwitchFailed(false);
+                chat.reset();
+              }}
+            >
+              {tr("מחיקה והתחלה מחדש", "Delete and start over")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

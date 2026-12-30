@@ -1,21 +1,25 @@
 import type { ChatMessage, ChatResponse, ConversationState } from "./conversation";
 import { rememberUserMessage } from "./conversation-memory";
+import { logError } from "./http.server";
 
-/** AI extracts profile changes and asks adaptive follow-ups in one request. */
+/** "audited" keeps the earlier engine, which writes replies with AI and checks them with more AI. */
+const isAudited = () => process.env["REGISTRATION_AI_MODE"]?.trim().toLowerCase() === "audited";
+
 export async function processUserMessage(
   message: string,
   state: ConversationState,
   conversationHistory: ChatMessage[] = [],
 ): Promise<ChatResponse> {
+  if (!isAudited()) {
+    const { processRegistrationTurn } = await import("./registration-turn.server");
+    return processRegistrationTurn(message, state);
+  }
+  const { createLocalFallbackResponse, processRegistrationMessage } =
+    await import("./ai-registration-interviewer.server");
   try {
-    const { processRegistrationMessage } = await import("./ai-registration-interviewer.server");
-    return await processRegistrationMessage(message, conversationHistory ?? [], state);
+    return await processRegistrationMessage(message, conversationHistory, state);
   } catch (error) {
-    console.warn(
-      "Registration interview fallback activated:",
-      error instanceof Error ? error.message : "Unknown error",
-    );
-    const { createLocalFallbackResponse } = await import("./ai-registration-interviewer.server");
+    logError("registration-interview", error);
     return createLocalFallbackResponse(
       message,
       rememberUserMessage(state, conversationHistory, message),

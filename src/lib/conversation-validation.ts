@@ -1,6 +1,8 @@
 import { z } from "zod";
 import {
+  CONFIRMATION_REASONS,
   STAGE_ORDER,
+  VALUE_PROBLEMS,
   extractedProfileSchema,
   extractedSpouseSchema,
   extractedChildSchema,
@@ -10,46 +12,85 @@ import { conversationMemorySchema } from "./conversation-memory";
 import { contactInfoSchema } from "./user-registration";
 import { ageFromBirthDate, MIN_CHILD_AGE } from "./registration-interview";
 
-// Zod schema for conversation state validation
+const id = z.string().min(1).max(100);
+const path = z.string().max(200);
+const shortText = z.string().max(300);
+const paths = z.array(path).max(500);
+const updateSchema = z.object({ path, value: z.string().max(5000) });
+
+/** Bounds every nested value, because the profile schemas check only types. */
+function withinLimits(value: unknown, depth = 0): boolean {
+  if (depth > 6) return false;
+  if (typeof value === "string") return value.length <= 5000;
+  if (Array.isArray(value)) {
+    return value.length <= 50 && value.every((item) => withinLimits(item, depth + 1));
+  }
+  if (value && typeof value === "object") {
+    const items = Object.values(value);
+    return items.length <= 100 && items.every((item) => withinLimits(item, depth + 1));
+  }
+  return true;
+}
+const bounded = <T extends z.ZodType>(schema: T) =>
+  schema.refine((value) => withinLimits(value), "Too much data");
+
+/** The shape of a chat from the page or the mobile app. chat-turn.server.ts decides what to trust. */
 export const conversationStateSchema = z.object({
-  sessionId: z.string(),
+  sessionId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
   language: z.enum(["he", "en"]),
   currentStage: z.enum(STAGE_ORDER),
-  completedStages: z.array(z.enum(STAGE_ORDER)),
-  pendingQuestions: z.array(z.string()).default([]),
+  completedStages: z.array(z.enum(STAGE_ORDER)).max(50),
+  pendingQuestions: paths.default([]),
   memory: conversationMemorySchema.optional(),
-  profile: extractedProfileSchema,
-  contactInfo: contactInfoSchema.default({}),
-  spouse: extractedSpouseSchema.optional(),
-  children: z.array(extractedChildSchema).transform((children) =>
+  profile: bounded(extractedProfileSchema),
+  contactInfo: bounded(contactInfoSchema).default({}),
+  spouse: bounded(extractedSpouseSchema).optional(),
+  children: bounded(z.array(extractedChildSchema)).transform((children) =>
     children.filter((child) => {
       const age = child.dateOfBirth ? ageFromBirthDate(child.dateOfBirth) : child.age;
       return age !== undefined && age >= MIN_CHILD_AGE;
     }),
   ),
-  networkingPreferences: z.record(z.string(), z.unknown()).default({}),
-  clubId: z.string().optional(),
-  customClub: z.string().optional(),
-  previousClub: z.string().optional(),
-  rotaryPositions: z.array(rotaryPositionSchema).optional(),
-  joinYear: z.string().optional(),
-  rotaryJoinDate: z.string().optional(),
+  networkingPreferences: bounded(z.record(z.string(), z.unknown())).default({}),
+  clubId: shortText.optional(),
+  customClub: shortText.optional(),
+  previousClub: shortText.optional(),
+  rotaryPositions: bounded(z.array(rotaryPositionSchema)).optional(),
+  joinYear: shortText.optional(),
+  rotaryJoinDate: shortText.optional(),
   hasSpouse: z.boolean().optional(),
   hasChildren: z.boolean().optional(),
   hasEligibleChildren: z.boolean().optional(),
-  skippedFields: z.array(z.string()).default([]),
-  consent: z.record(z.string(), z.boolean()).default({}),
+  skippedFields: paths.default([]),
+  consent: bounded(z.record(z.string(), z.boolean())).default({}),
   emailVerification: z
     .object({
       status: z.enum(["pending", "sent", "verified", "failed"]),
-      sessionKey: z.string().optional(),
-      email: z.string().optional(),
+      sessionKey: shortText.optional(),
+      email: shortText.optional(),
       attempts: z.number().optional(),
       lastSentAt: z.number().optional(),
       verifiedAt: z.number().optional(),
     })
     .optional(),
-  draftId: z.string().optional(),
+  version: z.number().int().min(0).optional(),
+  validationErrors: z
+    .array(z.object({ path, code: z.enum(VALUE_PROBLEMS) }))
+    .max(100)
+    .optional(),
+  needsConfirmation: z
+    .array(
+      z.object({
+        path,
+        reason: z.enum(CONFIRMATION_REASONS),
+        updates: z.array(updateSchema).max(60),
+      }),
+    )
+    .max(100)
+    .optional(),
+  missingRequired: paths.optional(),
+  missingOptional: paths.optional(),
+  draftId: id.optional(),
   registrationMethod: z.enum(["form", "chat"]).optional(),
   status: z.enum(["in_progress", "review", "completed", "abandoned"]),
   createdAt: z.number(),
@@ -58,23 +99,33 @@ export const conversationStateSchema = z.object({
 });
 
 export const chatMessageSchema = z.object({
-  id: z.string(),
+  id,
   role: z.enum(["user", "assistant", "system"]),
-  content: z.string(),
+  content: z.string().max(20_000),
   timestamp: z.number(),
   quickReplies: z
     .array(
       z.object({
-        id: z.string(),
-        label: z.string(),
-        value: z.string(),
+        id,
+        label: shortText,
+        value: shortText,
       }),
     )
+    .max(10)
     .optional(),
 });
 
 export const processMessageInputSchema = z.object({
   message: z.string().min(1).max(5000),
   state: conversationStateSchema,
-  conversationHistory: z.array(chatMessageSchema).optional(),
+  // Only the mobile app sends this; the page relies on the transcript saved on the server.
+  conversationHistory: z.array(chatMessageSchema).max(1000).optional(),
 });
+
+/** One value changed in the details panel, without AI. An empty value removes an optional detail. */
+export const editDetailInputSchema = z.object({
+  path,
+  value: z.string().max(2000),
+  state: conversationStateSchema,
+});
+export type ConversationStateInput = z.input<typeof conversationStateSchema>;

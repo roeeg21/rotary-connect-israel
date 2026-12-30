@@ -2,11 +2,14 @@ import { z } from "zod";
 import type { ChatMessage, ConversationState } from "./conversation";
 
 export const conversationMemorySchema = z.object({
-  facts: z.record(z.string(), z.string()).default({}),
+  facts: z.record(z.string().max(200), z.string().max(5000)).default({}),
   // Keep original user statements as well: extraction failures must never erase facts.
-  statements: z.array(z.object({ id: z.string(), content: z.string() })).default([]),
-  askedFields: z.array(z.string()).default([]),
-  deferredFields: z.array(z.string()).default([]),
+  statements: z
+    .array(z.object({ id: z.string().max(100), content: z.string().max(5000) }))
+    .max(2000)
+    .default([]),
+  askedFields: z.array(z.string().max(200)).max(500).default([]),
+  deferredFields: z.array(z.string().max(200)).max(500).default([]),
 });
 export type ConversationMemory = z.infer<typeof conversationMemorySchema>;
 export type FactUpdate = { path: string; value: string };

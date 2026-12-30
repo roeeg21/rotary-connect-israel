@@ -11,6 +11,9 @@ import { registrationSchema } from "./user-registration";
 import { hasFact } from "./conversation-memory";
 
 export const MIN_CHILD_AGE = 28;
+/** The limits a finished registration is checked against in registration-input.ts. */
+const MAX_VALUE_LENGTH = 2_000;
+const MAX_LIST_ITEMS = 50;
 
 // Military framework labels for display
 export const MILITARY_FRAMEWORK_LABELS: Record<string, { he: string; en: string }> = {
@@ -84,10 +87,10 @@ export function ageFromBirthDate(value: string, today = new Date()): number | un
   }
   // Year-month: YYYY-MM
   else if (/^\d{4}-\d{2}$/.test(value)) {
-    const [y, m] = value.split("-").map(Number);
-    if (m < 1 || m > 12) return undefined;
-    birthYear = y;
-    birthMonth = m;
+    const month = Number(value.slice(5));
+    if (month < 1 || month > 12) return undefined;
+    birthYear = Number(value.slice(0, 4));
+    birthMonth = month;
   }
   // Year only: YYYY
   else if (/^\d{4}$/.test(value)) {
@@ -269,7 +272,6 @@ export function eligibleChildren(state: ConversationState, today = new Date()) {
   });
 }
 
-/** Apply only known fields; never let model output write arbitrary state properties. */
 /**
  * Fix malformed updates from AI models that concatenate path:value pairs.
  * Handles multiple malformed formats:
@@ -320,6 +322,7 @@ function normalizeUpdates(updates: InterviewUpdate[]): InterviewUpdate[] {
   return normalized;
 }
 
+/** Apply only known fields; never let model output write arbitrary state properties. */
 export function applyInterviewUpdates(
   state: ConversationState,
   updates: InterviewUpdate[],
@@ -348,7 +351,8 @@ export function applyInterviewUpdates(
   ) {
     delete next.rotaryJoinDate;
   }
-  for (const { path, value } of normalizedUpdates) {
+  for (const { path, value: rawValue } of normalizedUpdates) {
+    const value = rawValue.slice(0, MAX_VALUE_LENGTH);
     const normalizedPath = canonicalizeInterviewPath(path);
     const parts = normalizedPath.split(".");
     if (parts.some((segment) => ["__proto__", "prototype", "constructor"].includes(segment)))
@@ -378,6 +382,7 @@ export function applyInterviewUpdates(
           .map((item) => item.trim())
           .filter(Boolean);
       }
+      if (Array.isArray(parsed)) parsed = parsed.slice(0, MAX_LIST_ITEMS);
     } else if (field === "dateOfBirth") {
       // Normalize birth date/year: accepts YYYY-MM-DD, YYYY-MM, YYYY, or text with year
       const normalized = normalizeBirthDate(value);
@@ -446,18 +451,20 @@ export function applyInterviewUpdates(
       if (field === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(parsed))) {
         continue;
       }
-      // Try to validate and apply the update
-      const updated = { ...next.profile, [field]: parsed };
-      const validated = extractedProfileSchema.safeParse(updated);
-      if (validated.success) {
-        next.profile = validated.data;
-      } else {
-        // Log validation failure but still try to apply for string fields
-        console.warn(`Profile field validation failed for ${field}:`, validated.error.message);
-        // For non-critical string fields, apply anyway
-        if (typeof parsed === "string" && !["email", "age"].includes(field)) {
-          (next.profile as Record<string, unknown>)[field] = parsed;
-        }
+      // One unknown category must not discard the valid ones beside it.
+      if (field === "interestCategories" && Array.isArray(parsed)) {
+        parsed = parsed.filter(
+          (item) => extractedProfileSchema.shape.interestCategories.safeParse([item]).success,
+        );
+        if (!(parsed as unknown[]).length) continue;
+      }
+      const shape = extractedProfileSchema.shape as Record<
+        string,
+        { safeParse: (value: unknown) => { success: boolean; data?: unknown } }
+      >;
+      const validated = shape[field]!.safeParse(parsed);
+      if (validated.success && validated.data !== undefined) {
+        (next.profile as Record<string, unknown>)[field] = validated.data;
       }
     } else if (
       root === "spouse" &&
@@ -792,12 +799,10 @@ export function getInterviewQuestions(
       "military",
     );
   }
-  // Email is required but only ask if not yet provided
-  // Once provided, verification will be triggered automatically
-  const emailVerified = state.emailVerification?.status === "verified";
+  // Only collected here; FinishRegistration proves that it belongs to the person.
   add(
     "profile.email",
-    emailVerified ? p.email : p.email, // If verified, consider it known
+    p.email,
     "מה כתובת הדוא״ל שלך ליצירת החשבון?",
     "What email address should we use for your account?",
     "account",

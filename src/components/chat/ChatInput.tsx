@@ -1,138 +1,158 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUp, Loader2, Paperclip } from "lucide-react";
+import { ArrowUp, Camera, Loader2, X } from "lucide-react";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { cn } from "@/lib/utils";
+import { VoiceInput } from "./VoiceInput";
 
-interface ChatInputProps {
-  onSend: (message: string) => void;
-  disabled?: boolean;
-  isLoading?: boolean;
+export type ChatInputHandle = { focus: () => void };
+
+type ChatInputProps = {
+  ref?: Ref<ChatInputHandle>;
+  value: string;
+  onChange: (value: string) => void;
+  onSend: () => void;
+  disabled?: boolean | undefined;
+  isLoading?: boolean | undefined;
   isRTL: boolean;
-  placeholder?: string;
-  autoFocus?: boolean;
-}
+  /** The question being answered, when it was picked from the list of missing details. */
+  question?: string | undefined;
+  onClearQuestion: () => void;
+  onAddPhoto: () => void;
+};
+
+const MAX_LENGTH = 5000;
 
 export function ChatInput({
+  ref,
+  value,
+  onChange,
   onSend,
   disabled,
   isLoading,
   isRTL,
-  placeholder,
-  autoFocus = true,
+  question,
+  onClearQuestion,
+  onAddPhoto,
 }: ChatInputProps) {
-  const [value, setValue] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const wasLoadingRef = useRef(isLoading);
+  const [isVoiceActive, setIsVoiceActive] = useState(false);
+  const focus = () => textareaRef.current?.focus();
+  useImperativeHandle(ref, () => ({ focus }), []);
 
-  // Auto-focus on mount
+  // On a phone, focusing would open the keyboard over the greeting.
   useEffect(() => {
-    if (autoFocus && textareaRef.current) {
-      textareaRef.current.focus();
-    }
-  }, [autoFocus]);
-
-  // Re-focus when loading finishes (assistant done responding)
-  useEffect(() => {
-    if (wasLoadingRef.current && !isLoading && !disabled) {
-      textareaRef.current?.focus();
-    }
-    wasLoadingRef.current = isLoading;
-  }, [isLoading, disabled]);
-
-  const handleSend = useCallback(() => {
-    const trimmed = value.trim();
-    if (!trimmed || disabled || isLoading) return;
-    onSend(trimmed);
-    setValue("");
-
-    // Reset textarea height and maintain focus
-    if (textareaRef.current) {
-      textareaRef.current.style.height = "auto";
-      // Keep focus on input for continuous typing
-      requestAnimationFrame(() => {
-        textareaRef.current?.focus();
-      });
-    }
-  }, [value, disabled, isLoading, onSend]);
-
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-      // Enter to send, Shift+Enter for new line
-      if (e.key === "Enter" && !e.shiftKey) {
-        e.preventDefault();
-        handleSend();
-      }
-    },
-    [handleSend],
-  );
-
-  const handleChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setValue(e.target.value);
-
-    // Auto-resize textarea
-    const textarea = e.target;
-    textarea.style.height = "auto";
-    textarea.style.height = `${Math.min(textarea.scrollHeight, 160)}px`;
+    if (window.matchMedia("(pointer: fine)").matches) focus();
   }, []);
 
-  const defaultPlaceholder = isRTL ? "הקלידו את התשובה שלכם..." : "Type your answer...";
+  useEffect(() => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    textarea.style.height = "auto";
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 160)}px`;
+  }, [value]);
+
+  const canSend = !!value.trim() && !disabled && !isLoading && !isVoiceActive;
+  const send = () => {
+    if (!canSend) return;
+    onSend();
+    focus();
+  };
+  const placeholder = isVoiceActive
+    ? isRTL
+      ? "מקשיבים..."
+      : "Listening..."
+    : isRTL
+      ? "הקלידו את התשובה שלכם..."
+      : "Type your answer...";
 
   return (
     <div className="border-t border-border bg-card px-4 py-3">
+      {question && (
+        <div className="mb-1 flex items-center gap-2">
+          <p id="chat-question" className="min-w-0 flex-1 text-sm font-medium">
+            {question}
+          </p>
+          <button
+            type="button"
+            onClick={onClearQuestion}
+            className="btn-icon"
+            aria-label={isRTL ? "ביטול השאלה" : "Clear question"}
+          >
+            <X className="size-4" aria-hidden />
+          </button>
+        </div>
+      )}
       <div
         className={cn(
-          "flex items-end gap-2 rounded-lg border border-input bg-card py-1.5 ps-3 pe-1.5",
+          "flex items-end gap-1 rounded-lg border border-input bg-card px-1.5 py-1.5",
           "transition-colors focus-within:border-primary focus-within:ring-1 focus-within:ring-primary",
         )}
-        dir={isRTL ? "rtl" : "ltr"}
       >
-        {/* Attachment button (future feature) */}
-        {/* <button
-          type="button"
-          className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
-          disabled={disabled}
-        >
-          <Paperclip className="size-5" />
-        </button> */}
-
-        {/* Text input */}
+        {!isVoiceActive && (
+          <button
+            type="button"
+            onClick={onAddPhoto}
+            disabled={disabled}
+            className="btn-icon disabled:opacity-50"
+            aria-label={isRTL ? "הוספת תמונה" : "Add a photo"}
+          >
+            <Camera className="size-5" aria-hidden />
+          </button>
+        )}
         <textarea
           ref={textareaRef}
           value={value}
-          onChange={handleChange}
-          onKeyDown={handleKeyDown}
-          disabled={disabled || isLoading}
-          placeholder={placeholder || defaultPlaceholder}
-          aria-label={placeholder || defaultPlaceholder}
+          onChange={(event) => onChange(event.target.value)}
+          onKeyDown={(event) => {
+            // Enter also confirms a word in some keyboards, which must not send the message.
+            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            send();
+          }}
+          disabled={disabled}
+          readOnly={isVoiceActive}
+          placeholder={placeholder}
+          aria-label={isRTL ? "ההודעה שלך" : "Your message"}
+          aria-describedby={question ? "chat-question" : undefined}
+          maxLength={MAX_LENGTH}
           rows={1}
+          // An empty field would otherwise show the Hebrew placeholder left to right.
+          dir={value ? "auto" : isRTL ? "rtl" : "ltr"}
           className={cn(
-            "max-h-40 min-h-[44px] flex-1 resize-none bg-transparent py-2 text-[15px] leading-relaxed outline-none",
-            "placeholder:text-muted-foreground",
-            "disabled:cursor-not-allowed disabled:opacity-60",
+            "max-h-40 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1.5 py-2.5 text-[15px] leading-relaxed outline-none",
+            "placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-60",
             isRTL ? "text-right" : "text-left",
+            isVoiceActive && "opacity-60",
           )}
-          style={{ direction: isRTL ? "rtl" : "ltr" }}
         />
-
-        {/* Send button */}
+        <VoiceInput
+          language={isRTL ? "he" : "en"}
+          disabled={disabled || isLoading}
+          onActiveChange={setIsVoiceActive}
+          onTranscript={(text) => {
+            onChange([value.trimEnd(), text.trim()].filter(Boolean).join(" ").slice(0, MAX_LENGTH));
+            // The field is read-only until recording has ended.
+            requestAnimationFrame(focus);
+          }}
+        />
         <button
           type="button"
-          onClick={handleSend}
-          disabled={!value.trim() || disabled || isLoading}
+          onClick={send}
+          disabled={!canSend}
           className={cn(
-            "flex size-11 shrink-0 items-center justify-center rounded-md",
-            "bg-primary text-primary-foreground",
-            "transition-all duration-200",
-            "hover:bg-[var(--primary-hover)]",
+            "flex size-11 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground",
+            "transition-colors hover:bg-[var(--primary-hover)]",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
             "disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground",
           )}
           aria-label={isRTL ? "שליחה" : "Send"}
         >
-          {isLoading ? <Loader2 className="size-5 animate-spin" /> : <ArrowUp className="size-5" />}
+          {isLoading ? (
+            <Loader2 className="size-5 animate-spin" aria-hidden />
+          ) : (
+            <ArrowUp className="size-5" aria-hidden />
+          )}
         </button>
       </div>
-
-      {/* Helper text */}
       <p className="mt-2 hidden text-center text-xs text-muted-foreground md:block">
         {isRTL ? "Enter לשליחה, Shift+Enter לשורה חדשה" : "Enter to send, Shift+Enter for new line"}
       </p>
