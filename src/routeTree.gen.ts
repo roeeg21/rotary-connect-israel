@@ -28,6 +28,9 @@ import { Route as ApiChatMessageRouteImport } from './routes/api/chat/message'
 import { Route as ApiMembersIndexRouteImport } from './routes/api/members/index'
 import { Route as ApiMembersIdRouteImport } from './routes/api/members/$id'
 import { Route as ApiMembersNewRouteImport } from './routes/api/members/new'
+import { Route as ApiPhotosIndexRouteImport } from './routes/api/photos/index'
+import { Route as ApiPhotosIdRouteImport } from './routes/api/photos/$id'
+import { Route as ApiPhotosMineRouteImport } from './routes/api/photos/mine'
 import { Route as ApiMembersIdFamilyRouteImport } from './routes/api/members/$id.family'
 
 const IndexRoute = IndexRouteImport.update({
@@ -125,6 +128,21 @@ const ApiMembersNewRoute = ApiMembersNewRouteImport.update({
   path: '/api/members/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPhotosIndexRoute = ApiPhotosIndexRouteImport.update({
+  id: '/api/photos/',
+  path: '/api/photos/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPhotosIdRoute = ApiPhotosIdRouteImport.update({
+  id: '/api/photos/$id',
+  path: '/api/photos/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPhotosMineRoute = ApiPhotosMineRouteImport.update({
+  id: '/api/photos/mine',
+  path: '/api/photos/mine',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMembersIdFamilyRoute = ApiMembersIdFamilyRouteImport.update({
   id: '/family',
   path: '/family',
@@ -150,7 +168,10 @@ export interface FileRoutesByFullPath {
   '/api/chat/message': typeof ApiChatMessageRoute
   '/api/members/$id': typeof ApiMembersIdRouteWithChildren
   '/api/members/new': typeof ApiMembersNewRoute
+  '/api/photos/$id': typeof ApiPhotosIdRoute
+  '/api/photos/mine': typeof ApiPhotosMineRoute
   '/api/members/': typeof ApiMembersIndexRoute
+  '/api/photos/': typeof ApiPhotosIndexRoute
   '/api/members/$id/family': typeof ApiMembersIdFamilyRoute
 }
 export interface FileRoutesByTo {
@@ -172,7 +193,10 @@ export interface FileRoutesByTo {
   '/api/chat/message': typeof ApiChatMessageRoute
   '/api/members/$id': typeof ApiMembersIdRouteWithChildren
   '/api/members/new': typeof ApiMembersNewRoute
+  '/api/photos/$id': typeof ApiPhotosIdRoute
+  '/api/photos/mine': typeof ApiPhotosMineRoute
   '/api/members': typeof ApiMembersIndexRoute
+  '/api/photos': typeof ApiPhotosIndexRoute
   '/api/members/$id/family': typeof ApiMembersIdFamilyRoute
 }
 export interface FileRoutesById {
@@ -195,7 +219,10 @@ export interface FileRoutesById {
   '/api/chat/message': typeof ApiChatMessageRoute
   '/api/members/$id': typeof ApiMembersIdRouteWithChildren
   '/api/members/new': typeof ApiMembersNewRoute
+  '/api/photos/$id': typeof ApiPhotosIdRoute
+  '/api/photos/mine': typeof ApiPhotosMineRoute
   '/api/members/': typeof ApiMembersIndexRoute
+  '/api/photos/': typeof ApiPhotosIndexRoute
   '/api/members/$id/family': typeof ApiMembersIdFamilyRoute
 }
 export interface FileRouteTypes {
@@ -219,7 +246,10 @@ export interface FileRouteTypes {
     | '/api/chat/message'
     | '/api/members/$id'
     | '/api/members/new'
+    | '/api/photos/$id'
+    | '/api/photos/mine'
     | '/api/members/'
+    | '/api/photos/'
     | '/api/members/$id/family'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -241,7 +271,10 @@ export interface FileRouteTypes {
     | '/api/chat/message'
     | '/api/members/$id'
     | '/api/members/new'
+    | '/api/photos/$id'
+    | '/api/photos/mine'
     | '/api/members'
+    | '/api/photos'
     | '/api/members/$id/family'
   id:
     | '__root__'
@@ -263,7 +296,10 @@ export interface FileRouteTypes {
     | '/api/chat/message'
     | '/api/members/$id'
     | '/api/members/new'
+    | '/api/photos/$id'
+    | '/api/photos/mine'
     | '/api/members/'
+    | '/api/photos/'
     | '/api/members/$id/family'
   fileRoutesById: FileRoutesById
 }
@@ -286,7 +322,10 @@ export interface RootRouteChildren {
   ApiChatMessageRoute: typeof ApiChatMessageRoute
   ApiMembersIdRoute: typeof ApiMembersIdRouteWithChildren
   ApiMembersNewRoute: typeof ApiMembersNewRoute
+  ApiPhotosIdRoute: typeof ApiPhotosIdRoute
+  ApiPhotosMineRoute: typeof ApiPhotosMineRoute
   ApiMembersIndexRoute: typeof ApiMembersIndexRoute
+  ApiPhotosIndexRoute: typeof ApiPhotosIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -424,6 +463,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMembersNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/photos/': {
+      id: '/api/photos/'
+      path: '/api/photos'
+      fullPath: '/api/photos/'
+      preLoaderRoute: typeof ApiPhotosIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/photos/$id': {
+      id: '/api/photos/$id'
+      path: '/api/photos/$id'
+      fullPath: '/api/photos/$id'
+      preLoaderRoute: typeof ApiPhotosIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/photos/mine': {
+      id: '/api/photos/mine'
+      path: '/api/photos/mine'
+      fullPath: '/api/photos/mine'
+      preLoaderRoute: typeof ApiPhotosMineRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/members/$id/family': {
       id: '/api/members/$id/family'
       path: '/family'
@@ -465,7 +525,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiChatMessageRoute: ApiChatMessageRoute,
   ApiMembersIdRoute: ApiMembersIdRouteWithChildren,
   ApiMembersNewRoute: ApiMembersNewRoute,
+  ApiPhotosIdRoute: ApiPhotosIdRoute,
+  ApiPhotosMineRoute: ApiPhotosMineRoute,
   ApiMembersIndexRoute: ApiMembersIndexRoute,
+  ApiPhotosIndexRoute: ApiPhotosIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
